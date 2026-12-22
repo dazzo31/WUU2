@@ -30,23 +30,32 @@ function Protect-Credential {
 
 function Unprotect-Credential {
     param([string]$ProtectedBase64)
-    
+
+    $PlainBytes = $null
+    $PlainChars = $null
     try {
         # Decrypt using DPAPI
         $ProtectedBytes = [Convert]::FromBase64String($ProtectedBase64)
         $PlainBytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
-            $ProtectedBytes, 
-            $null, 
+            $ProtectedBytes,
+            $null,
             [System.Security.Cryptography.DataProtectionScope]::CurrentUser
         )
-        $PlainPassword = [System.Text.Encoding]::UTF8.GetString($PlainBytes)
-        
-        # Convert back to SecureString
-        $SecurePassword = ConvertTo-SecureString $PlainPassword -AsPlainText -Force
+        $PlainChars = [System.Text.Encoding]::UTF8.GetChars($PlainBytes)
+
+        # Build SecureString directly from char[] without allocating a managed plaintext string
+        $SecurePassword = New-Object System.Security.SecureString
+        foreach ($ch in $PlainChars) {
+            $SecurePassword.AppendChar($ch)
+        }
+        $SecurePassword.MakeReadOnly()
         return $SecurePassword
     } catch {
         Write-DebugLog "Failed to unprotect credential: $($_.Exception.Message)" -Level 'ERROR'
         return $null
+    } finally {
+        if ($null -ne $PlainBytes) { [Array]::Clear($PlainBytes, 0, $PlainBytes.Length) }
+        if ($null -ne $PlainChars) { [Array]::Clear($PlainChars, 0, $PlainChars.Length) }
     }
 }
 
