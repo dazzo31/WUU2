@@ -21,8 +21,9 @@ psexec.exe
 ComputerList.config
 docs/tasks/operator-config-backup-*/
 
-# Dev-only scratch scripts and local LLM files
+# Dev-only scratch scripts, task JSON dumps, and local LLM files
 Scripts/_*.ps1
+docs/tasks/*.json
 *.modelfile*
 
 # Local working files and test reports
