@@ -161,7 +161,7 @@ function Get-WuuGuiAuditSummary {
 
     $hist = Get-WuuAuditHistory -Period $Period
     $records = if ($hist -and $hist.Records) { @($hist.Records) } else { @() }
-    $report = Get-WuuDeploymentReport -Records $records
+    $report = if ($records.Count -eq 0) { Get-WuuDeploymentReport -Records @() } else { Get-WuuDeploymentReport -Records $records }
     $auditDir = Get-WuuAuditDirectory
     $latestLog = $null
     $chainVerdict = $null
@@ -195,7 +195,7 @@ function Export-WuuGuiComplianceReport {
 
     $hist = Get-WuuAuditHistory -Period $Period
     $records = if ($hist -and $hist.Records) { @($hist.Records) } else { @() }
-    $report = Get-WuuDeploymentReport -Records $records
+    $report = if ($records.Count -eq 0) { Get-WuuDeploymentReport -Records @() } else { Get-WuuDeploymentReport -Records $records }
     return (Export-WuuDeploymentReport -Report $report -Path $Path -Format $Format)
 }
 

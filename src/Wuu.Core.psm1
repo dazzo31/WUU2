@@ -4820,7 +4820,7 @@ $uiHash.ExportReportMenu.Add_Click({
             $fmt = switch ($ext) { '.json' { 'Json' } '.md' { 'Markdown' } default { 'Csv' } }
             $hist = Get-WuuAuditHistory -Period 'all'
             $records = if ($hist -and $hist.Records) { @($hist.Records) } else { @() }
-            $report = Get-WuuDeploymentReport -Records $records
+            $report = if ($records.Count -eq 0) { Get-WuuDeploymentReport -Records @() } else { Get-WuuDeploymentReport -Records $records }
             $null = Export-WuuDeploymentReport -Report $report -Path $dlg.FileName -Format $fmt
             Update-Status "Compliance report exported to $($dlg.FileName)"
         }
