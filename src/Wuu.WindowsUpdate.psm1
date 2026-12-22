@@ -955,9 +955,11 @@ function Start-UpdateCheckJob {
             }
 
             if (-not $admissionRefusal) {
-                $stampArgs = @{ Row = $ComputerItem; OperationIdNew = $opId; OpState = 'Running'; OpStartedAt = (Get-Date); OpName = $Op }
-                if ($stateStore) { $stampArgs['Store'] = $stateStore }
-                $stamp = Update-WuuOperationState @stampArgs
+                $claimStore = $null
+                if ($stateStore -and $ComputerItem -and $ComputerItem.Computer -and $stateStore.ByName.ContainsKey(([string]$ComputerItem.Computer).ToLowerInvariant())) {
+                    $claimStore = $stateStore
+                }
+                $stamp = Update-WuuOperationState -Row $ComputerItem -OperationIdNew $opId -OpState 'Running' -OpStartedAt (Get-Date) -OpName $Op -Store $claimStore
                 if (-not $stamp.Applied) {
                     $admissionRefusal = "claim refused: $($stamp.Reason)"
                 }
@@ -984,9 +986,7 @@ function Start-UpdateCheckJob {
                     $startError = $_.Exception.Message
                     # Guard the rollback by ownership: the reset itself is unconditional, so passing
                     # the identity keeps a future caller outside this lock from resetting a replacement.
-                    $rollbackArgs = @{ Row = $ComputerItem; OperationId = $opId; ResetOperation = (New-WuuResetOperationContext -Source 'SubmissionFailure' -Reason "start failed: $startError"); State = 'Error' }
-                    if ($stateStore) { $rollbackArgs['Store'] = $stateStore }
-                    $null = Update-WuuOperationState @rollbackArgs
+                    $null = Update-WuuOperationState -Row $ComputerItem -OperationId $opId -ResetOperation (New-WuuResetOperationContext -Source 'SubmissionFailure' -Reason "start failed: $startError") -State 'Error' -Store $claimStore
                     $admissionRefusal = "start failed: $startError"
                 }
                 if (-not $admissionRefusal) {

@@ -1291,9 +1291,7 @@ $DownloadUpdates = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch {
-                # Best-effort UI refusal display; dispatcher may be shutting down.
-            }
+            } catch { <# Best-effort UI refusal #> }
             return
         }
         $taskResult = & $InvokeRemoteTaskScript -ComputerName $Computer.computer -ScriptPath $ConfigPaths.DownloadScript -Operation 'Download' -Credential $remoteCred -ProgressCallback $onProgress
@@ -2326,9 +2324,7 @@ $InstallUpdates = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch {
-                # Best-effort UI refusal display; dispatcher may be shutting down.
-            }
+            } catch { <# Best-effort UI refusal #> }
             return
         }
         $taskResult = & $InvokeRemoteTaskScript -ComputerName $Computer.computer -ScriptPath $ConfigPaths.InstallScript -Operation 'Install' -Credential $remoteCred -ProgressCallback $onProgress
@@ -2500,9 +2496,7 @@ $RestartComputer = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch {
-                # Best-effort UI refusal display; dispatcher may be shutting down.
-            }
+            } catch { <# Best-effort UI refusal #> }
             return
         }
         #Restart and wait until remote COM can be connected
@@ -4705,9 +4699,7 @@ $WUServiceAction = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch {
-                # Best-effort UI refusal display; dispatcher may be shutting down.
-            }
+            } catch { <# Best-effort UI refusal #> }
             return
         }
         # Perform the service action with timeout protection (avoids hangs)
