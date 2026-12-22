@@ -21,6 +21,7 @@ New-Item -ItemType Directory -Path $staging -Force | Out-Null
 # 'Exempt.txt' IS DELIBERATELY ABSENT (retired). Legacy PoshPAIG exemption list is no longer shipped.
 $include = @(
     "WUU.ps1",
+    "Start-WuuGui.cmd",
     "README.md",
     "LICENSE",
     "NOTICE",
@@ -38,6 +39,12 @@ foreach ($rel in $include) {
 $uiSrc = Join-Path $repoRoot "ui"
 if (Test-Path $uiSrc) {
     Copy-Item -Path $uiSrc -Destination (Join-Path $staging "ui") -Recurse -Force
+}
+
+# Modern WPF GUI layout (gui\MainWindow.xaml)
+$guiSrc = Join-Path $repoRoot "gui"
+if (Test-Path $guiSrc) {
+    Copy-Item -Path $guiSrc -Destination (Join-Path $staging "gui") -Recurse -Force
 }
 
 # src/ modules (WUU.ps1 imports them at startup)

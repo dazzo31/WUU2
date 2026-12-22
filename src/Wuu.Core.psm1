@@ -4818,7 +4818,9 @@ $uiHash.ExportReportMenu.Add_Click({
         if ($dlg.ShowDialog()) {
             $ext = [System.IO.Path]::GetExtension($dlg.FileName).ToLowerInvariant()
             $fmt = switch ($ext) { '.json' { 'Json' } '.md' { 'Markdown' } default { 'Csv' } }
-            $report = Get-WuuDeploymentReport -Window 'all'
+            $hist = Get-WuuAuditHistory -Period 'all'
+            $records = if ($hist -and $hist.Records) { @($hist.Records) } else { @() }
+            $report = Get-WuuDeploymentReport -Records $records
             $null = Export-WuuDeploymentReport -Report $report -Path $dlg.FileName -Format $fmt
             Update-Status "Compliance report exported to $($dlg.FileName)"
         }
