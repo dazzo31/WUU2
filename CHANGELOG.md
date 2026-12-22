@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
+### Added
+- Extracted `src\Wuu.ActiveDirectory.psm1` (`Test-WuuActiveDirectoryConnectivity`) and `src\Wuu.FileImport.psm1` (`Import-WuuComputerListFile`) out of `src\Wuu.Core.psm1`.
+- Added shared-engine governance documentation (`docs\ENGINE_SYNC.md`) mapping `WUU2` and `WUU2-CLI` module boundaries and sync procedures.
+- Added `tests\Test-ActiveDirectoryAndImport.ps1` (36 headless test suites total).
+
+See [docs/RELEASE_NOTES_v1.6.0.md](docs/RELEASE_NOTES_v1.6.0.md).
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

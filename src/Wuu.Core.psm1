@@ -28,7 +28,7 @@ function Import-WuuModules {
     #                       obvious rather than incidental - if a headless module ever grows a WPF
     #                       dependency, it will not be Wuu.Gui that introduced it.
     param([Parameter(Mandatory)][string]$WuuRoot)
-    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Audit','Wuu.Result','Wuu.Reporting','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Scheduler','Wuu.Gui')) {
+    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Audit','Wuu.Result','Wuu.Reporting','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Scheduler','Wuu.ActiveDirectory','Wuu.FileImport','Wuu.Gui')) {
         Import-Module (Join-Path $WuuRoot "src\$m.psm1") -Global -ErrorAction Stop
     }
 }
@@ -3286,71 +3286,9 @@ $eventActionMenu = { #Enable/disable action menu items
 }
 #region Active Directory Import
 
-# Test Active Directory connectivity function
+# Test Active Directory connectivity (delegates to Wuu.ActiveDirectory)
 $TestADConnection = {
-    $results = @()
-    
-    # Test 1: Check if computer is domain-joined
-    try {
-        $computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem
-        if ($computerSystem.PartOfDomain) {
-            $results += "[OK] Computer is domain-joined: $($computerSystem.Domain)"
-        } else {
-            $results += "[ERROR] Computer is NOT domain-joined (workgroup: $($computerSystem.Workgroup))"
-            $results += "  This is likely why AD import is not working."
-        }
-    } catch {
-        $results += "[ERROR] Error checking domain membership: $($_.Exception.Message)"
-    }
-    
-    # Test 2: Test domain connectivity
-    try {
-        $domain = [System.DirectoryServices.ActiveDirectory.Domain]::GetCurrentDomain()
-        $results += "[OK] Successfully connected to domain: $($domain.Name)"
-    } catch {
-        $results += "[ERROR] Error connecting to domain: $($_.Exception.Message)"
-        $results += "  Error type: $($_.Exception.GetType().Name)"
-    }
-    
-    # Test 3: Test LDAP connectivity
-    try {
-        $searcher = New-Object System.DirectoryServices.DirectorySearcher
-        $searcher.Filter = "(objectCategory=organizationalUnit)"
-        $searcher.SearchScope = "OneLevel"
-        $searchResults = $searcher.FindAll()
-        $results += "[OK] LDAP search successful, found $($searchResults.Count) organizational units"
-    } catch {
-        $results += "[ERROR] LDAP search failed: $($_.Exception.Message)"
-    }
-    
-    # Test 4: Test computer search
-    try {
-        $searcher = New-Object System.DirectoryServices.DirectorySearcher
-        $searcher.Filter = '(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))'
-        $searcher.PropertiesToLoad.Add('name') | Out-Null
-        $searcher.SizeLimit = 5  # Limit results for testing
-        $searchResults = $searcher.FindAll()
-        $results += "[OK] Computer search successful, found $($searchResults.Count) computers (limited to 5)"
-        
-        if ($searchResults.Count -gt 0) {
-            $results += "  Sample computers found:"
-            $searchResults | ForEach-Object {
-                $results += "    - $($_.Properties.name[0])"
-            }
-        }
-    } catch {
-        $results += "[ERROR] Computer search failed: $($_.Exception.Message)"
-    }
-    
-    # Test 5: Check if the OU selector XAML exists
-    $ouPickerPath = Join-Path $WuuRoot "ui\OUSelector.xaml"
-    if (Test-Path $ouPickerPath) {
-        $results += "[OK] OUSelector.xaml found at: $ouPickerPath"
-    } else {
-        $results += "[ERROR] OUSelector.xaml NOT found at: $ouPickerPath"
-    }
-    
-    # Show results in a message box
+    $results = Test-WuuActiveDirectoryConnectivity -WuuRoot $WuuRoot
     $resultText = $results -join "`n"
     [System.Windows.MessageBox]::Show(
         "Active Directory Connectivity Test Results:`n`n$resultText`n`nIf any tests failed, that's likely why AD import isn't working.",
@@ -3358,8 +3296,6 @@ $TestADConnection = {
         'OK',
         'Information'
     )
-    
-    # Also log the results
     Write-InfoLog "AD Connection Test Results:"
     $results | ForEach-Object { Write-InfoLog "  $_" }
 }

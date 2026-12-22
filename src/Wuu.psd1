@@ -1,6 +1,6 @@
 @{
     RootModule           = 'Wuu.Core.psm1'
-    ModuleVersion        = '1.5.0'
+    ModuleVersion        = '1.6.0'
     GUID                 = '7a4c9f21-6e8b-4d3a-9c52-1f0e8b3d4a91'
     Author               = 'dazzo31'
     Copyright            = '(c) 2014 Boe Prox, 2016 Tyler Siegrist, 2018 HanSolo71, 2025-2026 dazzo31. MIT License.'

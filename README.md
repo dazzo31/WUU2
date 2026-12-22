@@ -65,7 +65,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\WUU.ps1
 ## Key files
 
 - `WUU.ps1` — thin launcher entry point
-- `src\*.psm1` — modular application logic (`Wuu.Core`, `Wuu.State`, `Wuu.Configuration`, `Wuu.Gui`, `Wuu.Remote`, `Wuu.WindowsUpdate`, `Wuu.Workers`, `Wuu.Credentials`, `Wuu.Network`, `Wuu.Models`, `Wuu.Logging`)
+- `src\*.psm1` — modular application logic (`Wuu.Core`, `Wuu.State`, `Wuu.Configuration`, `Wuu.Audit`, `Wuu.Result`, `Wuu.Reporting`, `Wuu.Scheduler`, `Wuu.Gui`, `Wuu.ActiveDirectory`, `Wuu.FileImport`, `Wuu.Remote`, `Wuu.WindowsUpdate`, `Wuu.Workers`, `Wuu.Credentials`, `Wuu.Network`, `Wuu.Models`, `Wuu.Logging`) + `src\Wuu.psd1` manifest
 - `ui\MainWindow.xaml` — main UI layout
 - `ui\OUSelector.xaml` — OU picker UI
 - `ui\CredentialDialog.xaml` — custom credential dialog layout
