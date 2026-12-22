@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-22
+
+### Fixed
+- Eliminated silent fallback to default credentials inside worker runspace `GetRemoteCredentialsScript` (`src\Wuu.WindowsUpdate.psm1`).
+- Fixed `Save-ComputerListConfig` to persist identity-only `Get-WuuCredentialStateSignature` and updated `$eventLoadConfig` to warn on credential mode mismatch (`CREDENTIAL MODE DIFFERS`).
+- Passed explicit `-Store $stateStore` to `Update-WuuOperationState` in `Start-UpdateCheckJob`.
+- Audited and documented all 20 previously unjustified silent catches across `src/*.psm1`.
+
+### Added
+- Shared silent-catch policy (`Scripts\Wuu.CatchAudit.ps1`) wired into `Scripts\Validate-Release.ps1`.
+- Five new headless regression suites (26 total): `Test-SilentCatchPolicy.ps1`, `Test-ComputerListPersistence.ps1`, `Test-CredentialPropagation.ps1`, `Test-ConcurrencyCap.ps1`, and `Test-ComputerBusy.ps1`, plus non-timeout probe failure coverage in `Test-RemoteHelpers.ps1`.
+
+See [docs/RELEASE_NOTES_v1.3.6.md](docs/RELEASE_NOTES_v1.3.6.md).
+
 ## [1.3.5] - 2026-12-22
 
 ### Security

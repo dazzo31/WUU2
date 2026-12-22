@@ -842,15 +842,8 @@ function Save-ComputerListConfig {
                     # Only save computer name and phase - all other status data is temporary
                 }
             }
-            # Save credential configuration if custom credentials are used
-            CredentialConfig = if ($global:UseCustomCredentials) {
-                @{
-                    Username = $global:CredentialConfig.Username
-                    Domain = $global:CredentialConfig.Domain
-                }
-            } else {
-                $null
-            }
+            # Save identity-only credential signature (never secrets) so load can detect mode mismatches
+            CredentialConfig = Get-WuuCredentialStateSignature
         }
         
         # Convert to JSON

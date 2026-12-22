@@ -227,7 +227,9 @@ function Sync-WuuViewCollection {
     if ($null -ne $Revision -and $null -ne $AppliedRevision) {
         try {
             if ([int]$Revision -lt [int]$AppliedRevision) { return $null }   # superseded - do not apply
-        } catch { }
+        } catch {
+            # Non-numeric revision: proceed with reconcile so the view never freezes.
+        }
     }
 
     $added = New-Object System.Collections.Generic.List[string]

@@ -633,33 +633,16 @@ function New-ComputerRunspace {
             }
         }.ToString()))
         
-        # Add Get-RemoteCredentials function to runspace (with timeout protection to prevent hangs)
+        # Add Get-RemoteCredentials function to runspace (with timeout protection and NO silent fallback)
         $newRunspace.SessionStateProxy.SetVariable('GetRemoteCredentialsScript', [scriptblock]::Create({
             param(
                 [string]$ComputerName,
                 [string]$Operation = 'WMI access'
             )
-            
-            # Initialize CredentialCache if it doesn't exist
-            if (-not $CredentialCache) {
-                $CredentialCache = @{}
-            }
-            
-            # Check cache first
-            if ($CredentialCache.ContainsKey($ComputerName)) {
-                return $CredentialCache[$ComputerName]
-            }
-            
+
             # Inline timeout helper: runs a CIM probe on the shared worker pool with a
-            # hard timeout. Was Start-Job (one child process per probe, two per computer).
-            # $Cred is always a PSCredential (or $null for default credentials) - typed so a
-            # plain-string password can never be passed as a credential.
-            # NOTE: PS 5.1's Get-CimInstance has NO -Credential parameter; alternate
-            # credentials must go through New-CimSession (DCOM) + Get-CimInstance -CimSession.
-            # The probe must actually RUN the query - it validates credentials AND reachability.
+            # hard timeout. $Cred is always a PSCredential (or $null for default credentials).
             $testCim = {
-                # DCOM for both paths - Get-CimInstance -ComputerName implies WinRM and
-                # fails on WMI-reachable hosts with no WinRM listener (see Invoke-CimWithTimeout).
                 param([string]$ComputerName, [pscredential]$Cred)
                 $cimSession = $null
                 try {
@@ -674,42 +657,53 @@ function New-ComputerRunspace {
                     if ($cimSession) { Remove-CimSession -CimSession $cimSession -ErrorAction SilentlyContinue }
                 }
             }
-            
-            # Try custom credentials first if configured
-            if ($UseCustomCredentials -and $CustomCredentials) {
+
+            # Local targets use the process identity: DCOM rejects explicit credentials on the local host.
+            $isLocal = ($ComputerName -eq 'localhost' -or $ComputerName -eq $env:COMPUTERNAME)
+            $customConfigured = [bool]($UseCustomCredentials -and $CustomCredentials)
+
+            if (-not $customConfigured -or $isLocal) {
                 try {
-                    $result = & $InvokePooledScript -Pool $WuuWorkerPool -ScriptBlock $testCim `
-                        -ArgumentList @($ComputerName, $CustomCredentials) -TimeoutSeconds 5 -OperationName 'Credential probe (custom)'
-                    if ($result -and $result.Success -and $result.Result -and $result.Result.Success) {
-                        if (-not $CredentialCache) { $CredentialCache = @{} }
-                        $CredentialCache[$ComputerName] = $CustomCredentials
-                        return $CustomCredentials
-                    }
-                } catch {
-                    try {
-                        & $WriteDebugLogScript -Message "Custom credentials failed for $ComputerName : $($_.Exception.Message)" -Level 'WARN'
-                    } catch { }
+                    $why = if ($isLocal) { 'local machine - process identity' } else { 'custom credentials not configured' }
+                    & $WriteDebugLogScript -Message "Credential for $ComputerName : $why" -Level 'DEBUG'
+                } catch { }
+                return $null
+            }
+
+            # Custom credentials are configured: verify them, and NEVER fall back to default identity.
+            $cred = $CustomCredentials
+            $userName = ''
+            try { $userName = [string]$cred.UserName } catch { $userName = '' }
+
+            if ($CredentialCache -and $CredentialCache.ContainsKey($ComputerName)) {
+                $cached = $CredentialCache[$ComputerName]
+                if ($cached -and ([string]$cached.UserName) -eq $userName) {
+                    try { & $WriteDebugLogScript -Message "Custom credential for $ComputerName served from cache ('$userName')" -Level 'DEBUG' } catch { }
+                    return $cached
                 }
             }
-            
-            # Custom credentials failed or not configured, try default credentials
+
             try {
                 $result = & $InvokePooledScript -Pool $WuuWorkerPool -ScriptBlock $testCim `
-                    -ArgumentList @($ComputerName, $null) -TimeoutSeconds 5 -OperationName 'Credential probe (default)'
+                    -ArgumentList @($ComputerName, $cred) -TimeoutSeconds 5 -OperationName 'Credential verification (custom)'
                 if ($result -and $result.Success -and $result.Result -and $result.Result.Success) {
                     if (-not $CredentialCache) { $CredentialCache = @{} }
-                    $CredentialCache[$ComputerName] = $null  # null means use default credentials
-                    return $null
+                    $CredentialCache[$ComputerName] = $cred
+                    return $cred
                 }
-            } catch {
+                $detail = ''
                 try {
-                    & $WriteDebugLogScript -Message "Default credentials failed for $ComputerName : $($_.Exception.Message)" -Level 'WARN'
-                } catch { }
+                    if ($result -and $result.Result -and $result.Result.Error) { $detail = [string]$result.Result.Error }
+                } catch {
+                    # $detail only enriches the throw message below; failure is still reported loudly.
+                }
+                try { & $WriteDebugLogScript -Message "Custom credential '$userName' FAILED for $ComputerName ($detail) - operation refused; no fallback to the process identity" -Level 'ERROR' } catch { }
+                throw "Custom credentials for '$userName' cannot be used on $ComputerName ($Operation): $detail. No fallback is attempted - fix the credentials or disable custom credentials explicitly."
+            } catch {
+                if ($_.Exception.Message -match 'No fallback is attempted') { throw }
+                try { & $WriteDebugLogScript -Message "Custom credential probe errored for $ComputerName : $($_.Exception.Message) - operation refused; no fallback" -Level 'ERROR' } catch { }
+                throw "Custom credential verification failed for $ComputerName ($Operation): $($_.Exception.Message). No fallback is attempted."
             }
-            
-            # Cannot prompt for credentials from a background runspace (deadlocks UI thread)
-            # Return $null to indicate auth failed; the caller will handle the error
-            return $null
         }.ToString()))
         
         # Add Get-ErrorSuggestions function to runspace
@@ -836,7 +830,7 @@ function Start-UpdateCheckJob {
             $preOwner = if ($ComputerItem.PSObject.Properties['OperationId']) { [string]$ComputerItem.OperationId } else { '' }
             $preRefusal = "computer is already running an operation ($preOwner)"
             Write-InfoLog "Submission for $($ComputerItem.Computer) refused: $preRefusal"
-            try { Update-WuuRefusalRecord -Row $ComputerItem -Reason $preRefusal | Out-Null } catch { }
+            try { Update-WuuRefusalRecord -Row $ComputerItem -Reason $preRefusal | Out-Null } catch { <# Best-effort refusal telemetry; refusal itself already returned #> }
             # Do NOT write Status here: the row is BUSY, so this message would overwrite the running
             # operation's live progress text ("Checking for updates...") and the operator would see a
             # refusal notice instead of the work in progress. The visible signal is that row's own
@@ -885,7 +879,7 @@ function Start-UpdateCheckJob {
         # outside the critical section.
         $opId = New-WuuOperationId -Computer $ComputerItem.Computer
         $PowerShell = [powershell]::Create()
-        try { $PowerShell.Runspace = $ComputerItem.Runspace } catch { }
+        try { $PowerShell.Runspace = $ComputerItem.Runspace } catch { <# Reassigned below after script composition; ignore transient binding fault #> }
         # $WuuOperationId is NOT stamped here: SessionStateProxy rejects writes while a pipeline is
         # active, so it is stamped inside the admission section below, after the busy re-test has
         # proven the runspace idle.
@@ -961,7 +955,9 @@ function Start-UpdateCheckJob {
             }
 
             if (-not $admissionRefusal) {
-                $stamp = Update-WuuOperationState -Row $ComputerItem -OperationIdNew $opId -OpState 'Running' -OpStartedAt (Get-Date) -OpName $Op
+                $stampArgs = @{ Row = $ComputerItem; OperationIdNew = $opId; OpState = 'Running'; OpStartedAt = (Get-Date); OpName = $Op }
+                if ($stateStore) { $stampArgs['Store'] = $stateStore }
+                $stamp = Update-WuuOperationState @stampArgs
                 if (-not $stamp.Applied) {
                     $admissionRefusal = "claim refused: $($stamp.Reason)"
                 }
@@ -978,7 +974,7 @@ function Start-UpdateCheckJob {
                 # Stamp the operation identity NOW. The busy re-test above proved the runspace idle, so
                 # this SessionStateProxy write cannot hit "A pipeline is already running"; the payload
                 # reads $WuuOperationId to attribute its writes.
-                try { $PowerShell.Runspace.SessionStateProxy.SetVariable('WuuOperationId', $opId) } catch { }
+                try { $PowerShell.Runspace.SessionStateProxy.SetVariable('WuuOperationId', $opId) } catch { <# Best-effort identity stamp; BeginInvoke below validates runspace state #> }
                 # Only an accepted claim reaches BeginInvoke. If the start itself fails the claim is
                 # rolled back (a SubmissionFailure reset retires the identity) so the row does not
                 # stay permanently busy after a job that never ran.
@@ -988,7 +984,9 @@ function Start-UpdateCheckJob {
                     $startError = $_.Exception.Message
                     # Guard the rollback by ownership: the reset itself is unconditional, so passing
                     # the identity keeps a future caller outside this lock from resetting a replacement.
-                    $null = Update-WuuOperationState -Row $ComputerItem -OperationId $opId -ResetOperation (New-WuuResetOperationContext -Source 'SubmissionFailure' -Reason "start failed: $startError") -State 'Error'
+                    $rollbackArgs = @{ Row = $ComputerItem; OperationId = $opId; ResetOperation = (New-WuuResetOperationContext -Source 'SubmissionFailure' -Reason "start failed: $startError"); State = 'Error' }
+                    if ($stateStore) { $rollbackArgs['Store'] = $stateStore }
+                    $null = Update-WuuOperationState @rollbackArgs
                     $admissionRefusal = "start failed: $startError"
                 }
                 if (-not $admissionRefusal) {
@@ -1015,7 +1013,7 @@ function Start-UpdateCheckJob {
             # refused every tick is indistinguishable from a row waiting its turn, and the phase gate
             # would wait for ever on a computer that can never be admitted. This is the recorder the
             # phase gate reads (Update-WuuRefusalRecord / Test-WuuRefusalStalled).
-            try { Update-WuuRefusalRecord -Row $ComputerItem -Reason $admissionRefusal | Out-Null } catch { }
+            try { Update-WuuRefusalRecord -Row $ComputerItem -Reason $admissionRefusal | Out-Null } catch { <# Best-effort refusal telemetry; refusal itself already returned #> }
             # A refusal must be VISIBLE on the row, not only in the debug log: in the default
             # configuration EnableDebugLogging is $false, so Write-InfoLog above is a silent no-op and
             # an operator's one-shot menu action would look like it did nothing.
@@ -1028,12 +1026,14 @@ function Start-UpdateCheckJob {
                 if (-not (Test-WuuComputerBusy -Row $ComputerItem) -and $ComputerItem.PSObject.Properties['Status']) {
                     $ComputerItem.Status = "Submission refused: $admissionRefusal"
                 }
-            } catch { }
+            } catch {
+                # Best-effort refusal display text; refusal is already logged and returned.
+            }
             try { $PowerShell.Dispose() } catch { }
             return $false
         }
         # Admitted: an operation got in, so the consecutive-refusal count restarts.
-        try { Update-WuuRefusalRecord -Row $ComputerItem -Admitted | Out-Null } catch { }
+        try { Update-WuuRefusalRecord -Row $ComputerItem -Admitted | Out-Null } catch { <# Best-effort refusal counter reset; operation is already admitted #> }
 
         return $true
     } catch {

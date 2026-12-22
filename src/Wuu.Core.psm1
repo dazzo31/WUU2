@@ -1187,7 +1187,7 @@ $removeEntry = {
             # rebuilt from it. Without removing the row the store would accumulate computers the
             # operator deleted, and the worker twin would resolve a deleted computer to a stale row
             # and happily write to it.
-            try { Remove-WuuComputerRow -Store $global:stateStore -Computer $Computer.Computer | Out-Null } catch { }
+            try { Remove-WuuComputerRow -Store $global:stateStore -Computer $Computer.Computer | Out-Null } catch { <# Best-effort store removal; row may already be absent #> }
             $uiHash.ListView.Dispatcher.Invoke('Background',[action]{
                 try {
                     Update-WuuProjection -Force
@@ -1291,7 +1291,9 @@ $DownloadUpdates = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch { }
+            } catch {
+                # Best-effort UI refusal display; dispatcher may be shutting down.
+            }
             return
         }
         $taskResult = & $InvokeRemoteTaskScript -ComputerName $Computer.computer -ScriptPath $ConfigPaths.DownloadScript -Operation 'Download' -Credential $remoteCred -ProgressCallback $onProgress
@@ -2324,7 +2326,9 @@ $InstallUpdates = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch { }
+            } catch {
+                # Best-effort UI refusal display; dispatcher may be shutting down.
+            }
             return
         }
         $taskResult = & $InvokeRemoteTaskScript -ComputerName $Computer.computer -ScriptPath $ConfigPaths.InstallScript -Operation 'Install' -Credential $remoteCred -ProgressCallback $onProgress
@@ -2421,7 +2425,7 @@ $RemoveOfflineComputer = {
             if ($failureCount -ge $removalThreshold) {
                 $removeResult = if ($RemoveComputerRowScript) { & $RemoveComputerRowScript -Computer $computer -WriterOperationId $WuuOperationId } else { @{ Applied = $false; Refused = $true; Reason = 'NoRemovalTwin' } }
                 if ($removeResult.Applied) {
-                    try { $updatesHash.Remove($computer.computer) } catch { }
+                    try { $updatesHash.Remove($computer.computer) } catch { <# Best-effort cache cleanup; key may already be absent #> }
                     # The row is gone from the store; the projection drops its view row. No display write
                     # is needed (or wanted) - the row no longer exists.
                 }
@@ -2496,7 +2500,9 @@ $RestartComputer = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch { }
+            } catch {
+                # Best-effort UI refusal display; dispatcher may be shutting down.
+            }
             return
         }
         #Restart and wait until remote COM can be connected
@@ -3277,11 +3283,13 @@ $eventWindowClose = { #Runs when WUU closes
                 if ($workerRow -and $workerRow.PSObject.Properties['Runspace'] -and $workerRow.Runspace -and $workerRow.Runspace.RunspaceStateInfo.State -eq 'Opened') { $liveWorkerRows++ }
             }
         }
-    } catch { }
+    } catch {
+        # Best-effort live-row count during window close; tail cleanup handles remaining teardown.
+    }
     if ($liveWorkerRows -eq 0) {
         # No per-computer payload can be stranded, so it is safe to tear the pool down now. If workers
         # ARE live, the tail cleanup (guaranteed after ShowDialog returns) performs the ordered teardown.
-        try { Close-WuuWorkerPool -TimeoutSeconds 5 | Out-Null } catch { }
+        try { Close-WuuWorkerPool -TimeoutSeconds 5 | Out-Null } catch { <# Best-effort pool shutdown during window close #> }
     }
 
     #Cleanup
@@ -3997,7 +4005,7 @@ $eventRemoveOfflineComputer = {
     # then be refused by the live-row check - the whole sweep would be inert AND leak one runspace per
     # row (the shutdown/load sweeps only visit the STORE, so nothing would ever close them).
     $sweepRows = @()
-    try { if ($global:stateStore) { $sweepRows = @($global:stateStore.Rows) } } catch { }
+    try { if ($global:stateStore) { $sweepRows = @($global:stateStore.Rows) } } catch { <# Best-effort store snapshot for idle runspace sweep #> }
     $sweepRows | ForEach-Object {
         if (-not $_.Runspace) {
             $item = $_
@@ -4445,7 +4453,15 @@ $eventLoadConfig = {
             }
 
             # Worker runspaces are created on demand (New-ComputerRunspace) when an operation is requested
-            Update-Status "Encrypted computer list loaded from $configPath"
+            $savedCredBlock = $null
+            if ($loadResult.Config.PSObject.Properties['CredentialConfig']) { $savedCredBlock = $loadResult.Config.CredentialConfig }
+            $credMatch = Test-WuuCredentialStateMatches -Saved $savedCredBlock
+            if (-not $credMatch.Match) {
+                Write-WarningLog "CREDENTIAL MODE DIFFERS: $($credMatch.Reason)"
+                Update-Status "Loaded from $configPath — WARNING: CREDENTIAL MODE DIFFERS ($($credMatch.Reason))"
+            } else {
+                Update-Status "Encrypted computer list loaded from $configPath"
+            }
             }
         } else {
             # Show error dialog for load failure (likely wrong password)
@@ -4617,7 +4633,7 @@ $eventShowUpdateHistory = {
         $errorRow = $null
         try { if ($computer) { $errorRow = $global:stateStore.ByName[[string]$computer.Computer.ToLowerInvariant()] } } catch { $errorRow = $null }
         if ($errorRow) {
-            try { Set-WuuComputerFencedFields -Row $errorRow -Fields @{ Status = "Error Occured: $($_.exception.Message)" } -Store $global:stateStore | Out-Null } catch { }
+            try { Set-WuuComputerFencedFields -Row $errorRow -Fields @{ Status = "Error Occured: $($_.exception.Message)" } -Store $global:stateStore | Out-Null } catch { <# Best-effort error status display on history fetch failure #> }
         }
     }
 }
@@ -4689,7 +4705,9 @@ $WUServiceAction = {
                     $uiHash.Listview.Items.CommitEdit()
                     if ($refusalResult.Applied) { $uiHash.Listview.Items.Refresh() }
                 })
-            } catch { }
+            } catch {
+                # Best-effort UI refusal display; dispatcher may be shutting down.
+            }
             return
         }
         # Perform the service action with timeout protection (avoids hangs)
@@ -5171,7 +5189,7 @@ exit
         Write-InfoLog "Cleaning up $($jobs.Count) background jobs"
         $jobPowerShells = @()
         foreach ($job in $jobs) {
-            try { if ($job -and $job.PowerShell) { $jobPowerShells += $job.PowerShell } } catch { }
+            try { if ($job -and $job.PowerShell) { $jobPowerShells += $job.PowerShell } } catch { <# Best-effort job collection during shutdown teardown #> }
         }
         if ($jobPowerShells.Count -gt 0) {
             $ok = Close-WuuBoundedTeardown -ArgumentList (,$jobPowerShells) -TimeoutSeconds 10 -ScriptBlock {
@@ -5195,7 +5213,9 @@ exit
             if ($engineRow.PSObject.Properties['Runspace']) { $rs = $engineRow.Runspace }
             if ($rs) { $runspacesToClose += $rs; $engineRow.Runspace = $null }
         }
-    } catch { }
+    } catch {
+        # Best-effort runspace collection during shutdown teardown.
+    }
     if ($runspacesToClose.Count -gt 0) {
         Write-InfoLog "Cleaning up $($runspacesToClose.Count) computer runspace(s)"
         $ok = Close-WuuBoundedTeardown -ArgumentList (,$runspacesToClose) -TimeoutSeconds 10 -ScriptBlock {

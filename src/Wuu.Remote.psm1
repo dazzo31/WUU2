@@ -439,7 +439,9 @@ function Invoke-WuuRemoteTask {
         try {
             [void](Invoke-CimMethod -CimSession $cim -Namespace 'root/default' -ClassName 'StdRegProv' -MethodName 'DeleteKey' `
                 -Arguments @{ hDefKey = $hklm; sSubKeyName = "$jobsKey\$Id" } -ErrorAction Stop)
-        } catch { }
+        } catch {
+            # Best-effort remote registry cleanup; key may already be absent.
+        }
     }
 
     try {

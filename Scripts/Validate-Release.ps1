@@ -99,4 +99,26 @@ if (Test-Path $pkgScript) {
     }
 }
 
+# 7. Silent-catch policy gate (shared with tests\Test-SilentCatchPolicy.ps1)
+$catchAuditScript = Join-Path $PSScriptRoot 'Wuu.CatchAudit.ps1'
+if (Test-Path $catchAuditScript) {
+    . $catchAuditScript
+    $unjustified = @()
+    foreach ($modFile in (Get-ChildItem (Join-Path $PSScriptRoot '..\src') -Filter '*.psm1' | Sort-Object Name)) {
+        $srcText = [System.IO.File]::ReadAllText($modFile.FullName)
+        foreach ($sc in @(Get-WuuSilentCatch -Text $srcText)) {
+            $verdict = Test-WuuSilentCatchAllowed -Guarded $sc.Guarded -Body $sc.Body
+            if (-not $verdict.Allowed) {
+                $unjustified += "$($modFile.Name):L$($sc.Line) [$($sc.Kind)]"
+            }
+        }
+    }
+    if ($unjustified.Count -gt 0) {
+        Write-Host "FAIL: $($unjustified.Count) unjustified silent catch(es) in src/: $($unjustified -join ', ')" -ForegroundColor Red
+        $failed = $true
+    } else {
+        Write-Host "PASS: silent-catch policy clean across src/*.psm1" -ForegroundColor Green
+    }
+}
+
 if ($failed) { exit 1 } else { Write-Host "`nAll validation checks passed" -ForegroundColor Cyan }

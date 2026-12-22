@@ -46,6 +46,12 @@ Assert-True ($deps['RPC']) 'dependency probe reports RPC reachable on localhost'
 $timeoutTest = Invoke-CimWithTimeout -ComputerName '192.0.2.1' -TimeoutSeconds 3
 Assert-True ((-not $timeoutTest.Success) -and ($timeoutTest.Error -like '*timed out*')) "hard timeout fires on unreachable host ($($timeoutTest.Error))"
 
+# 4b. Non-timeout probe failure (C1 / C5 / G1): invalid class reports Success = $false with error
+$badClass = Invoke-CimWithTimeout -ComputerName localhost -ClassName 'NoSuchClass_RemoteHelpersTest' -TimeoutSeconds 10
+Assert-True (-not $badClass.Success) 'non-timeout probe failure reports Success = $false (not masked by pool success)'
+Assert-True ($badClass.Error -like '*Invalid class*') "non-timeout probe failure preserves error text ($($badClass.Error))"
+Assert-True ($null -eq $badClass.Result) 'non-timeout probe failure leaves Result null'
+
 # 5. Pool reuse - all helpers share the single module pool
 $pool1 = Get-WuuWorkerPool
 $null = Invoke-CimWithTimeout -ComputerName localhost -ClassName Win32_OperatingSystem -TimeoutSeconds 15
