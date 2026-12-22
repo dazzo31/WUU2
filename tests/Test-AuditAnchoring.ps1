@@ -149,7 +149,8 @@ if (-not (Get-Command Write-WuuAuditEventLogAnchor -ErrorAction SilentlyContinue
     $degrade = $null
     $threw = $false
     try {
-        $degrade = Write-WuuAuditEventLogAnchor -HeadHash 'ABC' -Seq 1 -Source 'WUU2\Invalid/Source:Test' -LogName 'NoSuchLog:Invalid'
+        # Exceeds .NET EventLog source name limit (212 chars) - unregisterable even when elevated
+        $degrade = Write-WuuAuditEventLogAnchor -HeadHash 'ABC' -Seq 1 -Source ('WUU2-' + ('X' * 240)) -LogName 'Application'
     } catch { $threw = $true }
     Assert-False $threw 'an unwritable event log is REPORTED, not thrown (it must never fail the operation it audits)'
     if (-not $threw) {
