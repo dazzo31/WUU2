@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+### Added
+- Transplanted `src\Wuu.Audit.psm1` (concurrency-safe, SHA-256 hash-chained JSONL audit trail with external file & Event Log anchoring), `src\Wuu.Result.psm1`, and `src\Wuu.Reporting.psm1`.
+- Added **File → Export Compliance Report...** (`ExportReportMenu`) to `ui\MainWindow.xaml` and `src\Wuu.Core.psm1` supporting CSV, JSON, and Markdown export.
+- Added 5 new headless test suites (35 total): `Test-AuditTrail.ps1`, `Test-AuditConcurrency.ps1`, `Test-AuditAnchoring.ps1`, `Test-ResultModel.ps1`, and `Test-Reporting.ps1`.
+
+See [docs/RELEASE_NOTES_v1.5.0.md](docs/RELEASE_NOTES_v1.5.0.md).
+
 ## [1.4.0] - 2026-12-22
 
 ### Added

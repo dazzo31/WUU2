@@ -28,7 +28,7 @@ function Import-WuuModules {
     #                       obvious rather than incidental - if a headless module ever grows a WPF
     #                       dependency, it will not be Wuu.Gui that introduced it.
     param([Parameter(Mandatory)][string]$WuuRoot)
-    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Scheduler','Wuu.Gui')) {
+    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Audit','Wuu.Result','Wuu.Reporting','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Scheduler','Wuu.Gui')) {
         Import-Module (Join-Path $WuuRoot "src\$m.psm1") -Global -ErrorAction Stop
     }
 }
@@ -2894,6 +2894,7 @@ $uiHash.DownloadUpdatesContext = $uiHash.Window.FindName('DownloadUpdatesContext
 $uiHash.ExitMenu = $uiHash.Window.FindName('ExitMenu')
 $uiHash.GridView = $uiHash.Window.FindName('GridView')
 $uiHash.ExportListMenu = $uiHash.Window.FindName('ExportListMenu')
+$uiHash.ExportReportMenu = $uiHash.Window.FindName('ExportReportMenu')
 $uiHash.SaveConfigMenu = $uiHash.Window.FindName('SaveConfigMenu')
 $uiHash.LoadConfigMenu = $uiHash.Window.FindName('LoadConfigMenu')
 $uiHash.InstallUpdatesContext = $uiHash.Window.FindName('InstallUpdatesContext')
@@ -4872,6 +4873,24 @@ $uiHash.DownloadUpdatesContext.Add_Click($eventDownloadUpdates) #Download Update
 $uiHash.ExitMenu.Add_Click({$uiHash.Window.Close()}) #Exit
 $uiHash.UpdateHistoryMenu.Add_Click($eventShowUpdateHistory) #Get Update History
 $uiHash.ExportListMenu.Add_Click($eventSaveComputerList) #Exports Computer To File
+$uiHash.ExportReportMenu.Add_Click({
+    try {
+        $dlg = New-Object Microsoft.Win32.SaveFileDialog
+        $dlg.Title = 'Export Compliance Report'
+        $dlg.Filter = 'CSV Report (*.csv)|*.csv|JSON Report (*.json)|*.json|Markdown Report (*.md)|*.md'
+        $dlg.FileName = "WUU2_Compliance_Report_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
+        if ($dlg.ShowDialog()) {
+            $ext = [System.IO.Path]::GetExtension($dlg.FileName).ToLowerInvariant()
+            $fmt = switch ($ext) { '.json' { 'Json' } '.md' { 'Markdown' } default { 'Csv' } }
+            $report = Get-WuuDeploymentReport -Window 'all'
+            $null = Export-WuuDeploymentReport -Report $report -Path $dlg.FileName -Format $fmt
+            Update-Status "Compliance report exported to $($dlg.FileName)"
+        }
+    } catch {
+        Write-ErrorLog "Compliance report export failed: $($_.Exception.Message)"
+        Update-Status "Compliance report export failed: $($_.Exception.Message)"
+    }
+})
 $uiHash.SaveConfigMenu.Add_Click($eventSaveConfig) #Save Encrypted Computer List
 $uiHash.LoadConfigMenu.Add_Click($eventLoadConfig) #Load Encrypted Computer List
 $uiHash.InstallUpdatesContext.Add_Click($eventInstallUpdates) #Install Updates

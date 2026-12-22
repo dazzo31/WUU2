@@ -298,6 +298,7 @@
                 <MenuItem x:Name = 'SaveConfigMenu' Header = 'Save Computer List (Encrypted)' ToolTip = 'Saves the current computer list to an encrypted configuration file'/>
                 <MenuItem x:Name = 'LoadConfigMenu' Header = 'Load Computer List (Encrypted)' ToolTip = 'Loads a computer list from an encrypted configuration file'/>
 				<MenuItem x:Name = 'ExportListMenu' Header = 'Export Computer List' ToolTip = 'Creates a list of all computers and saves to a text file.' InputGestureText ='Ctrl+S'/>
+                <MenuItem x:Name = 'ExportReportMenu' Header = 'Export Compliance Report...' ToolTip = 'Exports deployment audit report as CSV, JSON, or Markdown.'/>
                 <Separator />
                 <MenuItem x:Name = 'ExitMenu' Header = 'Exit' ToolTip = 'Exits the utility.'/>
             </MenuItem>
