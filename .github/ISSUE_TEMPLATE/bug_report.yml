@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a defect, crash, or unexpected behavior in WUU2.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please do **not** open a public issue — use [GitHub Security Advisories](https://github.com/dazzo31/WUU2/security/advisories/new) instead.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Launch WUU.ps1 (elevated, STA)
+        2. Add target computer(s)
+        3. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: WUU2 Version
+      placeholder: "e.g. v1.3.4 or commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Local OS, PowerShell version (`$PSVersionTable.PSVersion`), and target Windows OS version(s).
+      placeholder: "e.g. Windows 11 24H2 / PowerShell 5.1 -> Windows Server 2022"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output (sanitized)
+      description: Paste sanitized excerpts from `%TEMP%\WUU_Debug_*.log` (enable via `WUU_DEBUG=1`). Redact hostnames, domains, and usernames.
+      render: text

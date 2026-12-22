@@ -1,0 +1,24 @@
+# Normalize line endings across contributors and CI runners
+* text=auto
+
+# PowerShell and WPF XAML (Windows PowerShell 5.1 target)
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.xaml text eol=crlf
+
+# Docs, config, and GitHub workflows
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.editorconfig text eol=lf
+
+# Binary assets
+*.zip binary
+*.7z binary
+*.exe binary
+*.png binary
+*.ico binary

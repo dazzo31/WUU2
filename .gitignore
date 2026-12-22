@@ -1,4 +1,4 @@
-# Debug logs (generated at runtime with EnableDebugLogging = $true)
+# Debug logs (generated at runtime with EnableDebugLogging = $true or WUU_DEBUG=1)
 WUU_Debug_*.log
 
 # Packaged release output
@@ -14,11 +14,17 @@ WUU_perplexity.ps1
 WUU_updated_backup*.ps1
 WUU.7z
 
-# Sysinternals binary - download per README, not redistributable in repo
+# Sysinternals binary - no longer used (PsExec removed), never commit
 psexec.exe
 
-# Encrypted computer list (contains machine names + DPAPI-protected credential config)
+# Encrypted computer list (contains machine names + DPAPI/AES-protected credential config)
 ComputerList.config
+docs/tasks/operator-config-backup-*/
 
-# Local working files
+# Dev-only scratch scripts and local LLM files
+Scripts/_*.ps1
+*.modelfile*
+
+# Local working files and test reports
 *.tmp
+test-results.json

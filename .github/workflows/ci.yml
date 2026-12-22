@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-test:
+    name: Windows PowerShell 5.1 (STA)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: PowerShell 5.1 syntax check
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(
+            Get-Item 'WUU.ps1', 'Kill-WUU-Processes.ps1'
+            Get-ChildItem -Path 'src' -Filter '*.psm1' -File
+            Get-ChildItem -Path 'Scripts' -Filter '*.ps1' -File | Where-Object { $_.Name -notlike '_*' }
+            Get-ChildItem -Path 'tests' -Filter 'Test-*.ps1' -File
+          )
+          $errors = @()
+          foreach ($file in $files) {
+            $parseErrors = $null
+            $tokens = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors -and $parseErrors.Count -gt 0) {
+              foreach ($err in $parseErrors) {
+                $errors += "$($file.FullName):$($err.Extent.StartLineNumber): $($err.Message)"
+              }
+            }
+          }
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+          Write-Host "Syntax OK across $($files.Count) PowerShell files."
+
+      - name: PSScriptAnalyzer static analysis
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          Import-Module PSScriptAnalyzer -ErrorAction Stop
+          $targets = @('WUU.ps1', 'Kill-WUU-Processes.ps1', 'src', 'Scripts')
+          $findings = foreach ($target in $targets) {
+            Invoke-ScriptAnalyzer -Path $target -Recurse -Settings '.\PSScriptAnalyzerSettings.psd1' |
+              Where-Object { $_.ScriptName -notlike '_*' }
+          }
+          $errors = @($findings | Where-Object { $_.Severity -eq 'Error' })
+          $warnings = @($findings | Where-Object { $_.Severity -eq 'Warning' })
+          Write-Host "PSScriptAnalyzer: $($errors.Count) error(s), $($warnings.Count) warning(s)."
+          if ($warnings.Count -gt 0) {
+            $warnings | Select-Object Severity, RuleName, ScriptName, Line, Message | Format-Table -AutoSize
+          }
+          if ($errors.Count -gt 0) {
+            $errors | Select-Object Severity, RuleName, ScriptName, Line, Message | Format-Table -AutoSize
+            exit 1
+          }
+
+      - name: Release validation (XAML, control wiring, hygiene)
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Validate-Release.ps1
+
+      - name: Run headless test suites
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Invoke-TestSuites.ps1 -OutputJson test-results.json
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wuu2-test-results
+          path: test-results.json
+          if-no-files-found: warn
+
+      - name: Packaging smoke test (operator-data leak guard)
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Package-WUU2.ps1 -OutputDirectory "%TEMP%\wuu2-ci-dist" -ZipName "WUU2_ci_smoke.zip"

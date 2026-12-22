@@ -1,5 +1,6 @@
 # WUU2
 
+[![CI](https://github.com/dazzo31/WUU2/actions/workflows/ci.yml/badge.svg)](https://github.com/dazzo31/WUU2/actions/workflows/ci.yml)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/dazzo31)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-dazzo31-orange?style=flat&logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/dazzo31)
 
@@ -22,13 +23,13 @@ The original WUU (Tyler Siegrist, 2016) is a WPF script whose remote checks can 
 - **Active Directory diagnostics** — built-in AD connectivity test (domain join, LDAP, computer search, prerequisites) with actionable results when the AD import fails.
 - **Performance monitoring & job throttling** — CPU/memory/latency thresholds warn before operating on overloaded systems; concurrent update checks are capped (default 10, configurable) so large estates stay responsive.
 - **Resizable, auto-fitting columns** — drag any column grip; the header always spans the window, user-dragged widths are respected, and columns can't be dragged to zero width.
-- **Operator tooling** — stuck-process killer (`Kill-WUU-Processes.ps1`), a release validation script (`Scripts\Validate-Release.ps1`), and headless regression harnesses for the deadlock fixes (`Scripts\Test-*.ps1`).
+- **Operator tooling** — stuck-process killer (`Kill-WUU-Processes.ps1`), a release validation script (`Scripts\Validate-Release.ps1`), and headless regression harnesses (`tests\Test-*.ps1`, run via `Scripts\Invoke-TestSuites.ps1`).
 
 ### Reliability & platform improvements
 
 | Area | Original | This fork |
 |------|----------|-----------|
-| **GUI responsiveness** | UI could freeze permanently at "Validating connectivity..." — a worker runspace blocked inside `Dispatcher.Invoke` deadlocks against the UI thread when the dispatcher action uses pipeline cmdlets bound to that busy runspace | Dispatcher actions use only PowerShell language constructs (`foreach`/property sets); worker helpers are injected as *unbound* scriptblocks; regression-tested (headless deadlock harnesses in `Scripts\Test-*.ps1`) |
+| **GUI responsiveness** | UI could freeze permanently at "Validating connectivity..." — a worker runspace blocked inside `Dispatcher.Invoke` deadlocks against the UI thread when the dispatcher action uses pipeline cmdlets bound to that busy runspace | Dispatcher actions use only PowerShell language constructs (`foreach`/property sets); worker helpers are injected as *unbound* scriptblocks; regression-tested (headless deadlock harnesses in `tests\Test-*.ps1`) |
 | **Hang protection** | Unbounded remote calls (WMI, service queries, update search) could stall a job forever, starving the job throttle | Every remote call is wrapped with a hard timeout (`Invoke-CimWithTimeout`, `Invoke-ServiceWithTimeout`, `Invoke-RemoteComWithTimeout`); stuck jobs are stopped after 10 minutes and greyed out |
 | **WMI transport** | `Get-WmiObject -ComputerName` (DCOM) — worked without WinRM | **DCOM CIM sessions for both credential paths** (v1.2.1): default-credential probes were briefly routed over WinRM/WSMAN in the enhanced branch, which misreported WMI-reachable hosts as timeouts; now both paths use `New-CimSession -Protocol DCOM`, matching legacy behavior — **no WinRM listener required for update checks** |
 | **Service pre-flight** | None | Best-effort `wuauserv` status check/auto-start that *cannot* abort the update check (it's demand-start; the COM search starts it when needed) |
@@ -40,7 +41,7 @@ The original WUU (Tyler Siegrist, 2016) is a WPF script whose remote checks can 
 - **Elevation + STA required** — same as the original; the tool is admin-only by design.
 - **WinRM is still used by the service *actions*** — the Start/Stop/Restart `wuauserv` menu items and RPC auto-recovery go through `Invoke-Command` (PS7-compatible remoting). *Update checks themselves are WinRM-free*; only those optional actions need a WinRM listener.
 - **Download/install run as a temporary SYSTEM scheduled task on the target** (no PsExec). The task is created over the same DCOM/WMI connection used for update checks, reports per-update progress through `HKLM\SOFTWARE\WUU2\Jobs`, and is removed when it finishes. Requires Windows 8 / Server 2012 or later on the target (Task Scheduler WMI provider); Windows 7 targets are not supported for download/install.
-- **Debug logging ships enabled** (`$script:EnableDebugLogging = $true`) to aid diagnosis — it writes large log files and costs performance. Flip it to `$false` at the top of `WUU.ps1` for production use.
+- **Debug logging is off by default** (`$global:EnableDebugLogging = $false` in `src\Wuu.Configuration.psm1`) to avoid log overhead. Set `$env:WUU_DEBUG = '1'` before launching to write diagnostic logs to `%TEMP%\WUU_Debug_*.log`.
 - **Heavier failure paths** — retry logic with 5-second backoffs and bounded timeouts means a genuinely unreachable host takes longer to report than the original's fast fail (in exchange for never hanging).
 - **The update search must run in-process** — WUA COM objects can't be serialized across a `Start-Job` boundary (deserialized update collections can't be downloaded/installed), so search concurrency is bounded by design.
 - **MSRT not counted** — a WUA API limitation; Windows Settings may show one more update than WUU when a Malicious Software Removal Tool release is pending.
@@ -63,16 +64,34 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\WUU.ps1
 
 ## Key files
 
-- `WUU.ps1` — main script
-- `WUU.xaml` — main UI layout
-- `OUPicker.xaml` — OU picker UI
-- `ComputerList.config` — saved computer lists (if used)
-- `Exempt.txt` — host exemptions (if used)
-- `Scripts\` — helper scripts
+- `WUU.ps1` — thin launcher entry point
+- `src\*.psm1` — modular application logic (`Wuu.Core`, `Wuu.State`, `Wuu.Configuration`, `Wuu.Gui`, `Wuu.Remote`, `Wuu.WindowsUpdate`, `Wuu.Workers`, `Wuu.Credentials`, `Wuu.Network`, `Wuu.Models`, `Wuu.Logging`)
+- `ui\MainWindow.xaml` — main UI layout
+- `ui\OUSelector.xaml` — OU picker UI
+- `ui\CredentialDialog.xaml` — custom credential dialog layout
+- `Scripts\` — remote patch scripts (`Download-Patches.ps1`, `Install-Patches.ps1`, `Audit-WSUSUpdates.ps1`), release validation, test runner, and packager
+- `tests\` — headless regression test suites (`Test-*.ps1`)
+- `ComputerList.config` — encrypted saved computer lists (local operator data; ignored by Git and excluded from release zips)
+
+## Testing & validation
+
+```powershell
+# Validate XAML loading, control wiring, version constant, and repo hygiene
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Scripts\Validate-Release.ps1
+
+# Run all headless regression test suites
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Scripts\Invoke-TestSuites.ps1
+```
 
 ## Packaging (zip)
 
-Use `Scripts\Package-WUU2.ps1` to generate a zip containing the runnable files + docs.
+Use `Scripts\Package-WUU2.ps1` to generate a zip containing the runnable files + docs. The packager includes a fail-closed guard that refuses to ship operator data (`ComputerList.config`, debug logs, or snapshot backups).
+
+## Security, Changelog & Contributing
+
+- **Security:** See [SECURITY.md](SECURITY.md) for the remote execution security model, credential handling, and private vulnerability reporting.
+- **Changelog:** See [CHANGELOG.md](CHANGELOG.md) (and `docs/RELEASE_NOTES_*.md` for detailed release notes).
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for Windows PowerShell 5.1 coding rules and PR verification steps.
 
 ## Support & Sponsorship
 
