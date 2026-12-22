@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v1.3.5)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build, Verify & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        shell: powershell
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            '${{ inputs.tag }}'
+          } else {
+            '${{ github.ref_name }}'
+          }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag format: '$tag' (expected vX.Y.Z or vX.Y.Z-prerelease)"
+          }
+          $isPrerelease = ($tag -match '-').ToString().ToLowerInvariant()
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_name=WUU2_${tag}.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Release validation (XAML, control wiring, hygiene)
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Validate-Release.ps1
+
+      - name: Run headless test suites
+        shell: cmd
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Invoke-TestSuites.ps1
+
+      - name: Package release zip and SHA-256 checksum
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outDir = Join-Path $env:RUNNER_TEMP 'wuu2-release'
+          $zipName = '${{ steps.meta.outputs.zip_name }}'
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File Scripts\Package-WUU2.ps1 -OutputDirectory $outDir -ZipName $zipName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $zipPath = Join-Path $outDir $zipName
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Set-Content -Path "$zipPath.sha256" -Encoding ascii
+          Get-Content "$zipPath.sha256"
+
+      - name: Publish GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $zipName = '${{ steps.meta.outputs.zip_name }}'
+          $outDir = Join-Path $env:RUNNER_TEMP 'wuu2-release'
+          $zipPath = Join-Path $outDir $zipName
+          $shaPath = "$zipPath.sha256"
+          $notesFile = "docs/RELEASE_NOTES_${tag}.md"
+
+          $argsList = @('release', 'create', $tag, $zipPath, $shaPath, '--title', "WUU2 $tag")
+          if ('${{ steps.meta.outputs.prerelease }}' -eq 'true') {
+            $argsList += '--prerelease'
+          }
+          if (Test-Path -LiteralPath $notesFile) {
+            $argsList += @('--notes-file', $notesFile)
+          } else {
+            $argsList += '--generate-notes'
+          }
+          & gh @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
