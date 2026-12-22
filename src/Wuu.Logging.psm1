@@ -28,20 +28,9 @@ function Write-WuuLogEntry {
     
     if (-not $LogPath) { return }
     if (-not $LogLock) { $LogLock = New-Object System.Object }
-    
-    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-        $lockTaken = $false
-        try {
-            [System.Threading.Monitor]::Enter($LogLock); $lockTaken = $true
-            Add-Content -Path $LogPath -Value $Message -Force
-            return
-        } catch {
-            if ($attempt -ge $MaxAttempts) { return }   # give up silently
-            Start-Sleep -Milliseconds (100 * $attempt)   # brief backoff
-        } finally {
-            if ($lockTaken) { [System.Threading.Monitor]::Exit($LogLock) }
-        }
-    }
+
+    $appender = Get-WuuWorkerLogAppender
+    $null = & $appender -LogEntry $Message -Path $LogPath -Lock $LogLock -MaxAttempts $MaxAttempts
 }
 
 function Write-DebugLog {
@@ -94,5 +83,38 @@ function Write-SuccessLog {
     Write-DebugLog $Message -Level 'SUCCESS' -Computer $Computer
 }
 
-Export-ModuleMember -Function @('Write-WuuLogEntry', 'Write-DebugLog', 'Write-InfoLog', 'Write-WarningLog', 'Write-ErrorLog', 'Write-SuccessLog')
+function Get-WuuWorkerLogAppender {
+    <#
+    .SYNOPSIS
+    Returns an unbound fault-tolerant log appender scriptblock for injection into worker runspaces.
+    #>
+    [CmdletBinding()]
+    param()
+
+    return [scriptblock]::Create({
+        param([string]$LogEntry, [string]$Path = '', [object]$Lock = $null, [int]$MaxAttempts = 3)
+
+        $effectivePath = if ($Path) { $Path } else { $LogPath }
+        $effectiveLock = if ($Lock) { $Lock } else { $LogLock }
+        if (-not $effectivePath) { return @{ Succeeded = $false; Attempts = 0 } }
+        if (-not $effectiveLock) { $effectiveLock = New-Object System.Object }
+
+        for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+            $lockTaken = $false
+            try {
+                [System.Threading.Monitor]::Enter($effectiveLock); $lockTaken = $true
+                Add-Content -Path $effectivePath -Value $LogEntry -Force
+                return @{ Succeeded = $true; Attempts = $attempt }
+            } catch {
+                if ($attempt -ge $MaxAttempts) { return @{ Succeeded = $false; Attempts = $attempt } }
+                Start-Sleep -Milliseconds (100 * $attempt)
+            } finally {
+                if ($lockTaken) { [System.Threading.Monitor]::Exit($effectiveLock) }
+            }
+        }
+        return @{ Succeeded = $false; Attempts = $MaxAttempts }
+    }.ToString())
+}
+
+Export-ModuleMember -Function @('Write-WuuLogEntry', 'Get-WuuWorkerLogAppender', 'Write-DebugLog', 'Write-InfoLog', 'Write-WarningLog', 'Write-ErrorLog', 'Write-SuccessLog')
 

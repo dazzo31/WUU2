@@ -52,11 +52,11 @@ function Initialize-WuuConfiguration {
     # ---------------------------------------------------------------------------------------------
     # VERSION. WUU2 keeps its OWN version. The CLI literal ('v1.5.0-rc.1-cli') is deliberately NOT
     # transplanted: the two editions ship independently. The latest GUI release notes are
-    # docs\RELEASE_NOTES_v1.3.6.md, so this literal starts there and must be bumped with the notes.
+    # docs\RELEASE_NOTES_v1.4.0.md, so this literal starts there and must be bumped with the notes.
     # A $global: so Wuu.Logging (banner) and, later, Wuu.Audit (version on every record) read the
     # same value.
     # ---------------------------------------------------------------------------------------------
-    $global:WuuVersion = 'v1.3.6'
+    $global:WuuVersion = 'v1.4.0'
 
     # PROVENANCE, immediately after the literal so the resolved value cannot be overwritten by it.
     # A release zip has no .git, so a packaged build legitimately falls back to the embedded value.

@@ -4,7 +4,7 @@ GUI tool (Windows Update Utility) for checking/downloading/installing Windows Up
 
 ## Canonical files
 - **`src\*.psm1` is where the code lives.** `WUU.ps1` is a thin launcher: it validates the host, calls `Import-WuuModules`, then `Start-WuuApplication`. Do not put application logic back into `WUU.ps1`.
-- Current modules (imported in this order by `Import-WuuModules` in `src\Wuu.Core.psm1`): `Wuu.Logging`, `Wuu.State`, `Wuu.Models`, `Wuu.Configuration`, `Wuu.Remote`, `Wuu.Network`, `Wuu.Credentials`, `Wuu.Workers`, `Wuu.WindowsUpdate`, `Wuu.Gui`; `Wuu.Core` is the entry module that owns `Start-WuuApplication`, event wiring, the dispatcher timer and cleanup.
+- Current modules (imported in this order by `Import-WuuModules` in `src\Wuu.Core.psm1`): `Wuu.Logging`, `Wuu.State`, `Wuu.Models`, `Wuu.Configuration`, `Wuu.Remote`, `Wuu.Network`, `Wuu.Credentials`, `Wuu.Workers`, `Wuu.WindowsUpdate`, `Wuu.Scheduler`, `Wuu.Gui`; `Wuu.Core` is the entry module that owns `Start-WuuApplication`, event wiring, the dispatcher timer and cleanup.
 - UI layouts live in `ui\MainWindow.xaml` (main window), `ui\CredentialDialog.xaml` and `ui\OUSelector.xaml`, loaded via `[Windows.Markup.XamlReader]::Load`. Controls are resolved with `FindName` — keep `x:Name` values in XAML and lookups in `src\Wuu.Core.psm1` in sync.
 - `WUU_backup*.ps1`, `WUU_v1.1.ps1`, `WUU_debug.ps1`, `WUU_perplexity.ps1`, `WUU_git_version.ps1`, `WUU_updated_backup*.ps1` and `WUU_backup_*.xaml` are historical snapshots — never modify them and don't treat them as current behaviour. `dist\` (including `dist\staging\`) is packaged output — never edit it, and exclude it from searches when locating current code.
 

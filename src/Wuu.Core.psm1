@@ -28,7 +28,7 @@ function Import-WuuModules {
     #                       obvious rather than incidental - if a headless module ever grows a WPF
     #                       dependency, it will not be Wuu.Gui that introduced it.
     param([Parameter(Mandatory)][string]$WuuRoot)
-    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Gui')) {
+    foreach ($m in @('Wuu.Logging','Wuu.State','Wuu.Models','Wuu.Configuration','Wuu.Remote','Wuu.Network','Wuu.Credentials','Wuu.Workers','Wuu.WindowsUpdate','Wuu.Scheduler','Wuu.Gui')) {
         Import-Module (Join-Path $WuuRoot "src\$m.psm1") -Global -ErrorAction Stop
     }
 }
@@ -2701,25 +2701,8 @@ $newRunspace.SessionStateProxy.SetVariable('TestJobExpiredScript', [scriptblock]
     if (-not $deadline) { return $false }
     return ((Get-Date) -gt $deadline)
 }.ToString()))
-# Fault-tolerant log append for the cleanup loop (same lock+retry semantics
-# as WriteWuuLogEntry; takes pre-formatted lines - see Wuu.Logging.psm1)
-$newRunspace.SessionStateProxy.SetVariable('WriteLogFileScript', [scriptblock]::Create({
-    param([string]$LogEntry)
-    $maxAttempts = 3
-    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-        $lockTaken = $false
-        try {
-            [System.Threading.Monitor]::Enter($LogLock); $lockTaken = $true
-            Add-Content -Path $LogPath -Value $LogEntry -Force
-            break
-        } catch {
-            if ($attempt -ge $maxAttempts) { return }   # give up silently
-            Start-Sleep -Milliseconds (100 * $attempt)
-        } finally {
-            if ($lockTaken) { [System.Threading.Monitor]::Exit($LogLock) }
-        }
-    }
-}.ToString()))
+# Fault-tolerant log append for the cleanup loop (shared factory from Wuu.Logging)
+$newRunspace.SessionStateProxy.SetVariable('WriteLogFileScript', (Get-WuuWorkerLogAppender))
 $jobCleanup.PowerShell = [PowerShell]::Create().AddScript({
     #Routine to handle completed runspaces
     Do {

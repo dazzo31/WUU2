@@ -14,6 +14,9 @@ function Initialize-WuuWindowsUpdateContext {
     # BackgroundProcessing, CredDialogXamlPath
     param([Parameter(Mandatory)][hashtable]$Context)
     $script:WuuCtx = $Context
+    if (Get-Command Initialize-WuuSchedulerContext -ErrorAction SilentlyContinue) {
+        Initialize-WuuSchedulerContext -Context $Context
+    }
 }
 
 function New-ComputerRunspace {
@@ -74,57 +77,22 @@ function New-ComputerRunspace {
         $newRunspace.SessionStateProxy.SetVariable('WuuWorkerPool', (Get-WuuWorkerPool))
         $newRunspace.SessionStateProxy.SetVariable('InvokePooledScript', (New-PooledInvokeScript))
         
+        # Fault-tolerant append for PRE-FORMATTED log lines (shared factory from Wuu.Logging).
+        $newRunspace.SessionStateProxy.SetVariable('WriteLogFileScript', (Get-WuuWorkerLogAppender))
+
         # Add required functions to runspace by embedding them as script blocks
         # Unbound ([scriptblock]::Create) so invocation binds to the worker runspace where these variables exist
         $newRunspace.SessionStateProxy.SetVariable('WriteDebugLogScript', [scriptblock]::Create({
             param($Message, $Level = 'INFO', $Computer = '', [switch]$ToConsole)
-            
+
             # Skip logging if debug logging is disabled
             if (-not $EnableDebugLogging) {
                 return
             }
-            
+
             $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'
             $logEntry = "[$timestamp] [$Level]$(if($Computer){" [$Computer]"}) $Message"
-            # Fault-tolerant append with retry: OneDrive/sync engines transiently lock
-            # the log mid-write ("Stream was not readable" in PS 5.1). Logging must
-            # never throw into a worker payload - retry, then give up silently.
-            $maxAttempts = 3
-            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-                $lockTaken = $false
-                try {
-                    [System.Threading.Monitor]::Enter($LogLock); $lockTaken = $true
-                    Add-Content -Path $LogPath -Value $logEntry -Force
-                    break
-                } catch {
-                    if ($attempt -ge $maxAttempts) { return }   # give up silently
-                    Start-Sleep -Milliseconds (100 * $attempt)
-                } finally {
-                    if ($lockTaken) { [System.Threading.Monitor]::Exit($LogLock) }
-                }
-            }
-        }.ToString()))
-        
-        # Fault-tolerant append for PRE-FORMATTED log lines (worker payload copy).
-        # Worker payloads build "$logEntry" inline then call this instead of raw
-        # Add-Content: same lock+retry semantics as WriteDebugLogScript, but takes
-        # the finished line so payload format strings stay unchanged.
-        $newRunspace.SessionStateProxy.SetVariable('WriteLogFileScript', [scriptblock]::Create({
-            param([string]$LogEntry)
-            $maxAttempts = 3
-            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-                $lockTaken = $false
-                try {
-                    [System.Threading.Monitor]::Enter($LogLock); $lockTaken = $true
-                    Add-Content -Path $LogPath -Value $LogEntry -Force
-                    break
-                } catch {
-                    if ($attempt -ge $maxAttempts) { return }   # give up silently
-                    Start-Sleep -Milliseconds (100 * $attempt)
-                } finally {
-                    if ($lockTaken) { [System.Threading.Monitor]::Exit($LogLock) }
-                }
-            }
+            $null = & $WriteLogFileScript -LogEntry $logEntry
         }.ToString()))
         
         # Display-patch helper for worker runspaces (T006.1 decoupled).
@@ -798,7 +766,10 @@ function Start-UpdateCheckJob {
         #   @{ Script = <scriptblock>; Arguments = @(...) }
         # composed exactly like the switch below. When supplied, -Op names the operation (and thus
         # its deadline) but no longer selects the pipeline.
-        [Parameter(Mandatory=$false)][AllowEmptyCollection()][object[]]$Payload = $null
+        [Parameter(Mandatory=$false)][AllowEmptyCollection()][object[]]$Payload = $null,
+        # When called by Wuu.Scheduler (Start-PendingUpdateCheck), the scheduler is the consumer of
+        # Pending so Pending=$true must not block its own admission.
+        [switch]$IgnorePending
     )
     $ctx = $script:WuuCtx
     $GetUpdates = $ctx.GetUpdates; $jobs = $ctx.Jobs
@@ -826,7 +797,7 @@ function Start-UpdateCheckJob {
         # and paints the row Error. So a second Check while one is still running must be REFUSED here,
         # before the runspace is created or touched. (Measured: the operator's second click during a
         # running check produced exactly that Error.)
-        if (Test-WuuComputerBusy -Row $ComputerItem) {
+        if (Test-WuuComputerBusy -Row $ComputerItem -IgnorePending:$IgnorePending) {
             $preOwner = if ($ComputerItem.PSObject.Properties['OperationId']) { [string]$ComputerItem.OperationId } else { '' }
             $preRefusal = "computer is already running an operation ($preOwner)"
             Write-InfoLog "Submission for $($ComputerItem.Computer) refused: $preRefusal"
@@ -946,7 +917,7 @@ function Start-UpdateCheckJob {
         }
         try {
             if (-not $admissionRefusal) {
-                if (Test-WuuComputerBusy -Row $ComputerItem) {
+                if (Test-WuuComputerBusy -Row $ComputerItem -IgnorePending:$IgnorePending) {
                     $owningOp = if ($ComputerItem.PSObject.Properties['OperationId']) { [string]$ComputerItem.OperationId } else { '' }
                     $admissionRefusal = "computer is already running an operation ($owningOp)"
                 } elseif (-not (Test-WuuConcurrencyAvailable -Jobs $jobs -MaxConcurrentJobs $MaxConcurrentJobs)) {
@@ -1231,5 +1202,5 @@ function Test-PhaseReady {
     return Test-PhaseCompletion -Phase $previousPhase
 }
 
-Export-ModuleMember -Function @('Initialize-WuuWindowsUpdateContext','New-ComputerRunspace','Start-UpdateCheckJob','Start-PendingUpdateCheck','Test-PhaseCompletion','Get-NextAvailablePhase','Test-PhaseReady')
+Export-ModuleMember -Function @('Initialize-WuuWindowsUpdateContext','New-ComputerRunspace','Start-UpdateCheckJob','Test-PhaseCompletion','Get-NextAvailablePhase','Test-PhaseReady')
 

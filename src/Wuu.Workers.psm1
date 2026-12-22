@@ -29,14 +29,9 @@ This pool is for bounded remote WMI/CIM/service/ping/network operations only.
 #>
 
 # --- Pool configuration -----------------------------------------------------
-# MAX_POOL_SIZE bounds concurrency of bounded probes. These run INSIDE
-# per-computer worker runspaces (up to $MaxConcurrentJobs), so pool capacity
-# must comfortably exceed it to avoid starving workers; 8 was chosen to
-# throttle per-machine child-process count while staying cheap in-memory.
-# $MaxConcurrentJobs default is 10; if a deployment raises it, raise this too.
-# The pool is created LAZILY on first use (Get-WuuWorkerPool) so import cost
-# stays zero until the first bounded probe actually runs.
-[int]$script:MaxPoolSize = 8
+# INVARIANT: MaxPoolSize >= $MaxConcurrentJobs (default 10). Bounded probes run on this pool
+# from inside admitted workers; a smaller pool starves probes silently.
+[int]$script:MaxPoolSize = 10
 [int]$script:MinPoolSize = 2
 
 # --- Pool state (module scope) ----------------------------------------------
@@ -69,6 +64,114 @@ function Initialize-WuuWorkerPool {
     $pool.Open()
     $script:WorkerPool = $pool
     return $pool
+}
+
+function Get-WuuWorkerPoolCapacity {
+    <#
+    .SYNOPSIS Returns the pool's configured min/max worker counts.
+    #>
+    [CmdletBinding()]
+    param()
+    return @{ Min = [int]$script:MinPoolSize; Max = [int]$script:MaxPoolSize }
+}
+
+function Get-WuuWorkerPoolDiagnostics {
+    <#
+    .SYNOPSIS Returns live worker pool capacity, utilisation, and abandoned wrapper telemetry.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $state = 'NotCreated'
+    $created = $false
+    try {
+        if ($script:WorkerPool) {
+            $created = $true
+            $state = [string]$script:WorkerPool.RunspacePoolStateInfo.State
+        }
+    } catch {
+        $state = 'Unknown'
+    }
+
+    $abandoned = 0
+    try {
+        if ($script:Abandoned) { $abandoned = [int]$script:Abandoned.Count }
+    } catch {
+        $abandoned = -1
+    }
+
+    $note = ''
+    if (-not $created) { $note = 'pool not created yet (created lazily on first bounded probe)' }
+    elseif ($state -ne 'Opened') { $note = "pool is not Open (state '$state') - probes will be attempted without pooling" }
+
+    $active = if ($abandoned -ge 0) { $abandoned } else { $null }
+
+    return [ordered]@{
+        Available         = ($created -and $state -eq 'Opened')
+        State             = $state
+        Min               = [int]$script:MinPoolSize
+        Max               = [int]$script:MaxPoolSize
+        Capacity          = [int]$script:MaxPoolSize
+        Abandoned         = $abandoned
+        AbandonedLimit    = 32
+        Utilisation       = ("{0}/{1}" -f $abandoned, [int]$script:MaxPoolSize)
+        ActivePoolWorkers = $active
+        AbandonedWorkers  = $abandoned
+        PoolCapacity      = [int]$script:MaxPoolSize
+        PoolUtilisation   = ("{0}/{1}" -f $abandoned, [int]$script:MaxPoolSize)
+        Note              = $note
+    }
+}
+
+function Test-WuuWorkerPoolStarved {
+    <#
+    .SYNOPSIS Reports whether abandoned wrappers are consuming a significant share of pool capacity.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][double]$ThresholdFraction = 0.5
+    )
+
+    $diag = Get-WuuWorkerPoolDiagnostics
+    $capacity = [int]$diag.Capacity
+    $abandoned = [int]$diag.Abandoned
+    $threshold = if ($capacity -gt 0) { [int][math]::Ceiling($capacity * $ThresholdFraction) } else { 0 }
+    $starved = ($abandoned -ge 0) -and ($capacity -gt 0) -and ($abandoned -ge $threshold)
+
+    return @{
+        Starved   = $starved
+        Abandoned = $abandoned
+        Capacity  = $capacity
+        Threshold = $threshold
+        Reason    = if ($starved) { "$abandoned of $capacity pool slots are held by abandoned wrappers (threshold $threshold)" } else { '' }
+    }
+}
+
+function Test-PoolCompatibility {
+    <#
+    .SYNOPSIS Verifies that MaxPoolSize >= MaxConcurrentJobs so admitted operations cannot starve.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][int]$MaxConcurrentJobs = 0
+    )
+
+    $capacity = [int]$script:MaxPoolSize
+    $compatible = ($MaxConcurrentJobs -gt 0) -and ($capacity -ge $MaxConcurrentJobs)
+
+    return @{
+        Compatible        = $compatible
+        PoolSize          = $capacity
+        MaxConcurrentJobs = $MaxConcurrentJobs
+        Unnecessary       = ($MaxConcurrentJobs -gt 0) -and ($capacity -gt $MaxConcurrentJobs)
+        Reason            = if ($MaxConcurrentJobs -le 0) {
+            'no concurrency cap was supplied, so compatibility cannot be judged'
+        } elseif ($compatible) {
+            "the pool ($capacity) can run every operation the cap ($MaxConcurrentJobs) admits"
+        } else {
+            "the pool is SMALLER than the concurrency cap by $($MaxConcurrentJobs - $capacity): $($MaxConcurrentJobs - $capacity) admitted operation(s) would have probes that can never start, counted as running with no refusal and no error - they present as slow hosts"
+        }
+    }
 }
 
 function Get-WuuWorkerPool {
@@ -374,6 +477,10 @@ function Close-WuuBoundedTeardown {
 
 Export-ModuleMember -Function @(
     'Initialize-WuuWorkerPool',
+    'Get-WuuWorkerPoolCapacity',
+    'Get-WuuWorkerPoolDiagnostics',
+    'Test-WuuWorkerPoolStarved',
+    'Test-PoolCompatibility',
     'Get-WuuWorkerPool',
     'Invoke-WithPoolTimeout',
     'Close-WuuWorkerPool',

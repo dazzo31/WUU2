@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
+### Added
+- Extracted dedicated `src\Wuu.Scheduler.psm1` (`Start-PendingUpdateCheck`, `Initialize-WuuSchedulerContext`, `Add-WuuWorkerHelper`, `Test-WuuWorkerHelperSurface`).
+- Added worker-pool telemetry (`Get-WuuWorkerPoolCapacity`, `Get-WuuWorkerPoolDiagnostics`, `Test-WuuWorkerPoolStarved`, `Test-PoolCompatibility`) to `src\Wuu.Workers.psm1`.
+- Consolidated all 4 fault-tolerant log-append retry loops into `Get-WuuWorkerLogAppender` (`src\Wuu.Logging.psm1`).
+- Added 4 new headless test suites (30 total): `Test-SchedulerModule.ps1`, `Test-SchedulerRefusal.ps1`, `Test-PoolDiagnostics.ps1`, and `Test-PoolCompatibility.ps1`.
+
+### Fixed
+- Raised `MaxPoolSize` from `8` to `10` in `src\Wuu.Workers.psm1` to prevent worker-pool probe starvation under `MaxConcurrentJobs = 10`.
+- Preserved `Pending` / `PendingOp` in `Start-PendingUpdateCheck` until `Start-UpdateCheckJob -IgnorePending` confirms admission.
+
+See [docs/RELEASE_NOTES_v1.4.0.md](docs/RELEASE_NOTES_v1.4.0.md).
+
 ## [1.3.6] - 2026-12-22
 
 ### Fixed
