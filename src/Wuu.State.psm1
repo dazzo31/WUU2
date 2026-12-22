@@ -1662,7 +1662,6 @@ function Test-WuuOperationStateInvariant {
     $source  = [string](& $get 'TimeoutSource')
     $hbAt    = & $get 'LastHeartbeatAt'
     $hbCount = & $get 'Heartbeats'
-    $pending = & $get 'Pending'
     $pendingOp = [string](& $get 'PendingOp')
     $tag = if ($name) { " [$name]" } else { '' }
 

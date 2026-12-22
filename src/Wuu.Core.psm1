@@ -878,10 +878,10 @@ $AddEntry = {
         Write-InfoLog "Adding computer '$computer' to ListView - Thread ID: $([System.Threading.Thread]::CurrentThread.ManagedThreadId)"
         try {
             # Check UI state before dispatcher invoke
-            Write-InfoLog "Pre-dispatch check - Window exists: $($uiHash.Window -ne $null)"
-            Write-InfoLog "Pre-dispatch check - ListView exists: $($uiHash.ListView -ne $null)"
-            Write-InfoLog "Pre-dispatch check - clientObservable exists: $($uiHash.clientObservable -ne $null)"
-            Write-InfoLog "Pre-dispatch check - ListView ItemsSource: $($uiHash.ListView.ItemsSource -ne $null)"
+            Write-InfoLog "Pre-dispatch check - Window exists: $($null -ne $uiHash.Window)"
+            Write-InfoLog "Pre-dispatch check - ListView exists: $($null -ne $uiHash.ListView)"
+            Write-InfoLog "Pre-dispatch check - clientObservable exists: $($null -ne $uiHash.clientObservable)"
+            Write-InfoLog "Pre-dispatch check - ListView ItemsSource: $($null -ne $uiHash.ListView.ItemsSource)"
             
             # Check dispatcher state before invoke
             Write-InfoLog "Pre-dispatch check - Dispatcher CheckAccess: $($uiHash.ListView.Dispatcher.CheckAccess())"
@@ -994,9 +994,9 @@ $AddEntry = {
                     }
                     
                     # Check state after error
-                    Write-ErrorLog "Post-error state - clientObservable exists: $($uiHash.clientObservable -ne $null)"
-                    Write-ErrorLog "Post-error state - ListView exists: $($uiHash.ListView -ne $null)"
-                    Write-ErrorLog "Post-error state - Window exists: $($uiHash.Window -ne $null)"
+                    Write-ErrorLog "Post-error state - clientObservable exists: $($null -ne $uiHash.clientObservable)"
+                    Write-ErrorLog "Post-error state - ListView exists: $($null -ne $uiHash.ListView)"
+                    Write-ErrorLog "Post-error state - Window exists: $($null -ne $uiHash.Window)"
                     
                     # Don't throw - continue with other computers
                     Write-InfoLog "Continuing with other computers despite dispatcher error for: $computer"
@@ -3605,11 +3605,11 @@ $OUPickerHash.Window.ShowDialog() | Out-Null
                     if ($AddEntry) {
                         Write-InfoLog "AddEntry function exists, calling it with $($computerNames.Count) computers"
                         Write-InfoLog "Current GUI state before AddEntry call:"
-                        Write-InfoLog "  - Window exists: $($uiHash.Window -ne $null)"
+                        Write-InfoLog "  - Window exists: $($null -ne $uiHash.Window)"
                         Write-InfoLog "  - Window IsVisible: $($uiHash.Window.IsVisible)"
                         Write-InfoLog "  - Window IsLoaded: $($uiHash.Window.IsLoaded)"
-                        Write-InfoLog "  - ListView exists: $($uiHash.ListView -ne $null)"
-                        Write-InfoLog "  - clientObservable exists: $($uiHash.clientObservable -ne $null)"
+                        Write-InfoLog "  - ListView exists: $($null -ne $uiHash.ListView)"
+                        Write-InfoLog "  - clientObservable exists: $($null -ne $uiHash.clientObservable)"
                         Write-InfoLog "  - Current ListView count: $($uiHash.Listview.Items.Count)"
                         
                         # Call AddEntry with detailed error handling
@@ -3652,10 +3652,10 @@ $OUPickerHash.Window.ShowDialog() | Out-Null
                     
                     Write-InfoLog "Imported $($Results.Count) computers from Active Directory."
                     Write-InfoLog "Final GUI state after AddEntry:"
-                    Write-InfoLog "  - Window exists: $($uiHash.Window -ne $null)"
+                    Write-InfoLog "  - Window exists: $($null -ne $uiHash.Window)"
                     Write-InfoLog "  - Window IsVisible: $($uiHash.Window.IsVisible)"
-                    Write-InfoLog "  - ListView exists: $($uiHash.ListView -ne $null)"
-                    Write-InfoLog "  - clientObservable exists: $($uiHash.clientObservable -ne $null)"
+                    Write-InfoLog "  - ListView exists: $($null -ne $uiHash.ListView)"
+                    Write-InfoLog "  - clientObservable exists: $($null -ne $uiHash.clientObservable)"
                     Write-InfoLog "  - Final ListView count: $($uiHash.Listview.Items.Count)"
 
                     #Update status
@@ -4306,7 +4306,7 @@ $eventSaveConfig = {
             # Prompt for password using GUI dialog
             $securePassword = Show-PasswordPrompt -Title "Encrypt Computer List" -Message "Enter a password to encrypt the computer list configuration:"
             
-            if ($securePassword -eq $null) {
+            if ($null -eq $securePassword) {
                 # User cancelled the password prompt
                 Update-Status 'Save operation cancelled by user.'
                 return
@@ -4340,7 +4340,7 @@ $eventLoadConfig = {
         # Prompt for password using GUI dialog
         $securePassword = Show-PasswordPrompt -Title "Decrypt Computer List" -Message "Enter the password to decrypt the computer list configuration:"
         
-        if ($securePassword -eq $null) {
+        if ($null -eq $securePassword) {
             # User cancelled the password prompt
             Update-Status 'Load operation cancelled by user.'
             return

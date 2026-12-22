@@ -20,7 +20,7 @@ function New-ComputerRunspace {
     param($ComputerItem)
     $ctx = $script:WuuCtx
     $uiHash = $ctx.UiHash; $updatesHash = $ctx.UpdatesHash; $performanceHash = $ctx.PerformanceHash
-    $errorSuggestionsHash = $ctx.ErrorSuggestions; $path = $ctx.Path
+    $errorSuggestionsHash = $ctx.ErrorSuggestions
     $PerformanceThreshold = $ctx.PerformanceThreshold
     $searchTimeout = $ctx.SearchTimeout; $sessionTimeout = $ctx.SessionTimeout
     $rebootCheckTimeout = $ctx.RebootCheckTimeout
