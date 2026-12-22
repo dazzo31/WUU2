@@ -6,17 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-22
+
+### Security
+- Eliminated `ConvertTo-SecureString -AsPlainText` in `Unprotect-Credential` (`src\Wuu.Credentials.psm1`), building a read-only `SecureString` directly from `char[]` and zeroing byte/char buffers in `finally`.
+- Added `SECURITY.md` with private vulnerability reporting and operational security guidance.
+
 ### Added
-- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running PowerShell 5.1 syntax checks, `PSScriptAnalyzer`, `Scripts\Validate-Release.ps1`, headless test suites (`Scripts\Invoke-TestSuites.ps1`), and a packaging smoke test.
-- Repository governance and hygiene files: `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `.gitattributes`, `.editorconfig`, `PSScriptAnalyzerSettings.psd1`, and GitHub issue/PR templates.
+- PowerShell 5.1 module manifest (`src\Wuu.psd1`).
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`), automated tag-triggered Release workflow with SHA-256 checksums (`.github/workflows/release.yml`), and Dependabot (`.github/dependabot.yml`).
+- Community and repository governance files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `CHANGELOG.md`, `.gitattributes`, `.editorconfig`, `PSScriptAnalyzerSettings.psd1`, and GitHub issue/PR templates.
 - GitHub Sponsors and Buy Me a Coffee funding configuration (`.github/FUNDING.yml`).
 
 ### Changed
-- Decoupled GUI projection (`src\Wuu.Gui.psm1`), fenced all state writes (`src\Wuu.State.psm1`), and centralized startup configuration defaults (`src\Wuu.Configuration.psm1`).
+- Decoupled GUI projection (`src\Wuu.Gui.psm1`), fenced all state writes (`src\Wuu.State.psm1`), and centralized startup configuration defaults (`src\Wuu.Configuration.psm1`, with `EnableDebugLogging = $false` by default).
+- Fixed all 15 `PSPossibleIncorrectComparisonWithNull` warnings in `src\Wuu.Core.psm1` and unused variable assignments in `src\Wuu.State.psm1` and `src\Wuu.WindowsUpdate.psm1`.
 - Updated `README.md` and `.github/copilot-instructions.md` to reflect the current `src/`, `ui/`, and `tests/` layout and defaults.
 
 ### Removed
-- Untracked committed release zip archives from `dist/` (release packages belong on GitHub Releases).
+- Untracked committed release zip archives from `dist/` and removed obsolete historical working docs and task JSON dumps.
+
+See [docs/RELEASE_NOTES_v1.3.5.md](docs/RELEASE_NOTES_v1.3.5.md).
 
 ## [1.3.4] - 2026-09-18
 
