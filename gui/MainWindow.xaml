@@ -389,6 +389,7 @@
                                                 <TextBlock Text="Import / Persistence" Style="{StaticResource SectionTitleText}" Margin="0,0,0,8"/>
                                                 <WrapPanel>
                                                     <Button x:Name="ImportFileBtn" Content="Import CSV / TXT..." Margin="0,0,8,8"/>
+                                                    <Button x:Name="ImportAdBtn" Content="Import from Active Directory" Margin="0,0,8,8"/>
                                                     <Button x:Name="LoadEncryptedBtn" Content="Load Encrypted Config..." Margin="0,0,8,8"/>
                                                     <Button x:Name="SaveEncryptedBtn" Content="Save Encrypted Config..." Margin="0,0,8,8"/>
                                                 </WrapPanel>
@@ -443,7 +444,9 @@
                                                 <TextBlock Text="Operations" Style="{StaticResource SectionTitleText}" Margin="0,0,0,10"/>
                                                 <WrapPanel>
                                                     <Button x:Name="StepCheckUpdatesBtn" Content="Check Connectivity &amp; Updates" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                                                    <Button x:Name="StepAuditWsusBtn" Content="Check Local WUA / WSUS" Style="{StaticResource SuccessButton}" Margin="0,0,8,8"/>
+                                                    <Button x:Name="StepDownloadUpdatesBtn" Content="Download Updates" Style="{StaticResource SuccessButton}" Margin="0,0,8,8"/>
+                                                    <Button x:Name="StepInstallUpdatesBtn" Content="Install Updates" Style="{StaticResource WarnButton}" Margin="0,0,8,8"/>
+                                                    <Button x:Name="StepAuditWsusBtn" Content="Run WSUS Audit" Margin="0,0,8,8"/>
                                                 </WrapPanel>
                                             </StackPanel>
                                         </Border>
@@ -510,7 +513,10 @@
                         <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                                 <Button x:Name="FleetCheckBtn" Content="Probe Fleet (DCOM/WMI)" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="FleetDownloadBtn" Content="Download" Style="{StaticResource SuccessButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="FleetInstallBtn" Content="Install" Style="{StaticResource WarnButton}" Margin="0,0,8,0"/>
                                 <Button x:Name="FleetImportBtn" Content="Import File..." Margin="0,0,8,0"/>
+                                <Button x:Name="FleetImportAdBtn" Content="Import AD" Margin="0,0,8,0"/>
                                 <Button x:Name="FleetRemoveSelectedBtn" Content="Remove Selected" Margin="0,0,8,0"/>
                                 <Button x:Name="ClearFleetBtn" Content="Clear List" ToolTip="Empties the in-memory host list in this window only. Saved configs and remote machines are untouched."/>
                             </StackPanel>

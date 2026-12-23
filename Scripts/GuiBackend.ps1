@@ -241,3 +241,156 @@ function Get-WuuGuiDiagnosticsReport {
 
     return ($lines.ToArray() -join [Environment]::NewLine)
 }
+
+function Invoke-WuuGuiRemotePatchAction {
+    <#
+    .SYNOPSIS Executes Download or Install on target computers via Invoke-WuuRemoteTask with audit trail recording.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]]$Computers,
+        [Parameter(Mandatory)][ValidateSet('Download', 'Install')][string]$Action,
+        [Parameter(Mandatory = $false)][AllowNull()][pscredential]$Credential = $null,
+        [Parameter(Mandatory = $false)][string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
+        [Parameter(Mandatory = $false)][int]$TimeoutMinutes = 60
+    )
+
+    $scriptName = if ($Action -eq 'Download') { 'Download-Patches.ps1' } else { 'Install-Patches.ps1' }
+    $scriptPath = Join-Path (Join-Path $RepoRoot 'Scripts') $scriptName
+    if (-not (Test-Path -LiteralPath $scriptPath)) {
+        throw "Remote patch script not found: $scriptPath"
+    }
+
+    $auditSession = $null
+    try {
+        if (Get-Command Start-WuuAuditSession -ErrorAction SilentlyContinue) {
+            $auditSession = Start-WuuAuditSession -Action $Action.ToLowerInvariant()
+        }
+    } catch {
+        $auditSession = $null
+    }
+
+    $results = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in @($Computers)) {
+        $name = if ($entry -is [string]) { $entry } else { [string]$entry.Computer }
+        $phase = if ($entry -is [string] -or -not $entry.PSObject.Properties['Phase']) { 'Phase 1' } else { [string]$entry.Phase }
+        if ([string]::IsNullOrWhiteSpace($name)) { continue }
+
+        $isLocal = ($name -eq 'localhost' -or $name -eq $env:COMPUTERNAME)
+        $effectiveCred = if ($isLocal) { $null } else { $Credential }
+
+        $taskResult = $null
+        try {
+            $execBlock = {
+                Invoke-WuuRemoteTask -ComputerName $name -ScriptPath $scriptPath -Operation $Action `
+                    -Credential $effectiveCred -TimeoutMinutes $TimeoutMinutes
+            }
+            if ($auditSession -and (Get-Command Invoke-WuuAuditedAction -ErrorAction SilentlyContinue)) {
+                $audited = Invoke-WuuAuditedAction -Session $auditSession -Action $Action.ToLowerInvariant() `
+                    -Targets @($name) -Reason "Modern GUI $Action" -Body $execBlock
+                $taskResult = if ($audited -and $audited.PSObject.Properties['Result']) { $audited.Result } else { $audited }
+            } else {
+                $taskResult = & $execBlock
+            }
+
+            $ok = [bool]($taskResult -and $taskResult.Success)
+            $msg = if ($ok) {
+                "$Action completed successfully."
+            } elseif ($taskResult -and $taskResult.Error) {
+                "$Action failed: $($taskResult.Error)"
+            } else {
+                "$Action did not complete."
+            }
+            $results.Add([pscustomobject]@{
+                Computer      = $name
+                Phase         = $phase
+                State         = if ($ok) { 'Complete' } else { 'Error' }
+                Reachable     = if ($ok) { 'Yes' } else { 'Unknown' }
+                ServiceStatus = 'Active'
+                Status        = $msg
+            })
+        } catch {
+            $results.Add([pscustomobject]@{
+                Computer      = $name
+                Phase         = $phase
+                State         = 'Error'
+                Reachable     = 'Unknown'
+                ServiceStatus = 'Unknown'
+                Status        = "$Action error: $($_.Exception.Message)"
+            })
+        }
+    }
+
+    return @($results.ToArray())
+}
+
+function Invoke-WuuGuiWsusAudit {
+    <#
+    .SYNOPSIS Runs Scripts\Audit-WSUSUpdates.ps1 in a bounded child process and returns the report text.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$ComputerName = $env:COMPUTERNAME,
+        [Parameter(Mandatory = $false)][string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
+        [Parameter(Mandatory = $false)][int]$TimeoutSeconds = 60
+    )
+
+    $auditScript = Join-Path (Join-Path $RepoRoot 'Scripts') 'Audit-WSUSUpdates.ps1'
+    if (-not (Test-Path -LiteralPath $auditScript)) {
+        return "ERROR: WSUS audit script not found at '$auditScript'."
+    }
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = 'powershell.exe'
+    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$auditScript`" -ComputerName `"$ComputerName`""
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $outTask = $proc.StandardOutput.ReadToEndAsync()
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
+        try { $proc.Kill() } catch { <# Best-effort timeout kill #> }
+        return "WSUS audit timed out after ${TimeoutSeconds}s for '$ComputerName'."
+    }
+    $text = $outTask.Result
+    $errText = $errTask.Result
+    if ($errText) { $text += [Environment]::NewLine + '--- STDERR ---' + [Environment]::NewLine + $errText }
+    return $text
+}
+
+function Get-WuuGuiAdComputers {
+    <#
+    .SYNOPSIS Queries enabled Active Directory computer accounts cleanly (never throws on workgroup hosts).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $false)][string]$LdapPath = '',
+        [Parameter(Mandatory = $false)][int]$MaxResults = 500
+    )
+
+    try {
+        $searcher = New-Object System.DirectoryServices.DirectorySearcher
+        if (-not [string]::IsNullOrWhiteSpace($LdapPath)) {
+            $searcher.SearchRoot = New-Object System.DirectoryServices.DirectoryEntry($LdapPath)
+        } else {
+            $null = [System.DirectoryServices.ActiveDirectory.Domain]::GetCurrentDomain()
+        }
+        $searcher.Filter = '(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))'
+        $searcher.PropertiesToLoad.Add('name') | Out-Null
+        $searcher.SizeLimit = $MaxResults
+        $found = $searcher.FindAll()
+        $names = New-Object System.Collections.Generic.List[string]
+        foreach ($item in $found) {
+            if ($item.Properties['name'] -and $item.Properties['name'].Count -gt 0) {
+                $n = [string]$item.Properties['name'][0]
+                if (-not [string]::IsNullOrWhiteSpace($n)) { $names.Add($n.Trim()) }
+            }
+        }
+        return [ordered]@{ Success = $true; Computers = @($names.ToArray() | Sort-Object -Unique); Error = $null }
+    } catch {
+        return [ordered]@{ Success = $false; Computers = @(); Error = $_.Exception.Message }
+    }
+}

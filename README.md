@@ -59,6 +59,13 @@ The original WUU (Tyler Siegrist, 2016) is a WPF script whose remote checks can 
 From an elevated PowerShell prompt in the repo folder:
 
 ```powershell
+# Modern Slate Dark WPF GUI (recommended)
+.\Start-WuuGui.cmd
+
+# Or launch directly in PowerShell 5.1 STA:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\Scripts\Start-WuuGui.ps1
+
+# Classic WPF GUI:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\WUU.ps1
 ```
 

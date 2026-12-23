@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+### Added
+- Modern Slate Dark WPF desktop GUI: `gui\MainWindow.xaml`, `Scripts\GuiBackend.ps1` (pure testable backend), `Scripts\Start-WuuGui.ps1` (thin STA background-runspace controller), and silent launcher `Start-WuuGui.cmd`.
+- Remote Download/Install (audited via `Wuu.Audit`), WSUS Audit, and Active Directory computer import wired into the modern GUI's **Workflow** and **Fleet** tabs.
+- Headless modern GUI verification suite (`tests\Test-ModernGui.ps1`, 37 suites total) and release packaging inclusion (`Scripts\Package-WUU2.ps1`).
+
+### Fixed
+- Fixed empty-array parameter binding for `Get-WuuDeploymentReport` when no audit JSONL files exist yet.
+- Prevented Windows PowerShell 5.1 UTF-8 mojibake in `gui\MainWindow.xaml` using explicit `-Encoding UTF8` and pure-ASCII XML numeric entities.
+
+See [docs/RELEASE_NOTES_v1.7.0.md](docs/RELEASE_NOTES_v1.7.0.md).
+
 ## [1.6.0] - 2026-12-22
 
 ### Added

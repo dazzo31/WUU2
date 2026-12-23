@@ -82,6 +82,12 @@ Assert-True ($probe.Count -eq 1 -and $probe[0].Reachable -eq 'Yes') "Invoke-WuuG
 $audit = Get-WuuGuiAuditSummary -Period 'all'
 Assert-True ($null -ne $audit.Summary) 'Get-WuuGuiAuditSummary returns deployment summary'
 
+# New M6 backend functions exist and behave cleanly without throwing
+Assert-True ($null -ne (Get-Command Invoke-WuuGuiRemotePatchAction -ErrorAction SilentlyContinue)) 'Invoke-WuuGuiRemotePatchAction is defined'
+Assert-True ($null -ne (Get-Command Invoke-WuuGuiWsusAudit -ErrorAction SilentlyContinue)) 'Invoke-WuuGuiWsusAudit is defined'
+$adRes = Get-WuuGuiAdComputers -MaxResults 5
+Assert-True ($adRes.Contains('Success') -and $adRes.Contains('Computers')) 'Get-WuuGuiAdComputers returns structured result without throwing'
+
 # 5. Silent CMD launcher check
 $cmdPath = Join-Path $root 'Start-WuuGui.cmd'
 Assert-True (Test-Path -LiteralPath $cmdPath) 'Start-WuuGui.cmd exists'

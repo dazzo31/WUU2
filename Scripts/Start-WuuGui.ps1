@@ -49,12 +49,12 @@ foreach ($name in @(
     'RailFleetSummaryText', 'RailCredSummaryText',
     'Step1Panel', 'Step2Panel', 'Step3Panel', 'Step4Panel',
     'ManualComputersInput', 'ManualPhaseCombo', 'AddManualComputersBtn',
-    'ImportFileBtn', 'LoadEncryptedBtn', 'SaveEncryptedBtn',
+    'ImportFileBtn', 'ImportAdBtn', 'LoadEncryptedBtn', 'SaveEncryptedBtn',
     'UseCustomCredCheck', 'CredUsernameBox', 'CredPasswordBox', 'ApplyCredBtn', 'ClearCredBtn',
-    'StepCheckUpdatesBtn', 'StepAuditWsusBtn', 'MaxJobsBox', 'DebugLoggingCheck',
+    'StepCheckUpdatesBtn', 'StepDownloadUpdatesBtn', 'StepInstallUpdatesBtn', 'StepAuditWsusBtn', 'MaxJobsBox', 'DebugLoggingCheck',
     'StepVerifyAuditBtn', 'StepExportCsvBtn', 'StepExportJsonBtn', 'StepExportMdBtn',
     'PrevStepBtn', 'NextStepBtn',
-    'FleetCheckBtn', 'FleetImportBtn', 'FleetRemoveSelectedBtn', 'FleetCountText', 'FleetGrid',
+    'FleetCheckBtn', 'FleetDownloadBtn', 'FleetInstallBtn', 'FleetImportBtn', 'FleetImportAdBtn', 'FleetRemoveSelectedBtn', 'FleetCountText', 'FleetGrid',
     'DangerConfirmCheck', 'ClearFleetBtn', 'KillStuckBtn',
     'StatTotalRuns', 'StatSucceededRuns', 'StatFailedRuns', 'StatRefusedRuns',
     'AuditRefreshBtn', 'AuditVerifyChainBtn', 'AuditExportReportBtn', 'AuditSummaryDetailText',
@@ -288,6 +288,32 @@ $importFileHandler = {
 $ctrl['ImportFileBtn'].Add_Click($importFileHandler)
 $ctrl['FleetImportBtn'].Add_Click($importFileHandler)
 
+$importAdHandler = {
+    Start-WuuBackgroundTask -Label 'Import Active Directory Computers' `
+        -ScriptText 'Get-WuuGuiAdComputers -MaxResults 500' `
+        -OnComplete {
+            param($res)
+            $data = @($res)[0]
+            if ($data -and $data.Success) {
+                $existing = @($script:fleetRows | ForEach-Object { $_.Computer })
+                $parsed = ConvertFrom-WuuComputerInput -InputText ($data.Computers -join ',') -ExistingComputers $existing
+                foreach ($name in $parsed.Computers) {
+                    $script:fleetRows.Add([pscustomobject]@{
+                        Computer = $name; Phase = 'Phase 1'; State = 'Queued'; Reachable = '-'; ServiceStatus = '-'; Status = 'Imported from Active Directory'
+                    })
+                }
+                Write-TechnicalLog "Imported $($parsed.Computers.Count) host(s) from Active Directory ($($parsed.DuplicateCount) duplicate(s) skipped)." 'INFO'
+                Update-FleetCounters
+            } else {
+                $err = if ($data -and $data.Error) { $data.Error } else { 'Active Directory unavailable on this workstation.' }
+                Write-TechnicalLog "Active Directory import failed: $err" 'WARN'
+                Set-LogDrawerVisible -Show $true
+            }
+        }
+}
+$ctrl['ImportAdBtn'].Add_Click($importAdHandler)
+$ctrl['FleetImportAdBtn'].Add_Click($importAdHandler)
+
 $ctrl['SaveEncryptedBtn'].Add_Click({
     if ($script:fleetRows.Count -eq 0) { Write-TechnicalLog 'No computers to save.' 'WARN'; return }
     $pw = Show-PasswordPrompt -Title 'Encrypt Computer List' -Message 'Enter a passphrase to encrypt ComputerList.config:'
@@ -380,14 +406,43 @@ $ctrl['StepCheckUpdatesBtn'].Add_Click($probeFleetHandler)
 $ctrl['FleetCheckBtn'].Add_Click($probeFleetHandler)
 
 $ctrl['StepAuditWsusBtn'].Add_Click({
-    Start-WuuBackgroundTask -Label 'Local WUA / Service Probe' `
-        -ScriptText 'Invoke-WuuGuiFleetProbe -Computers @("localhost") -TimeoutSeconds 10' `
+    $targetHost = if ($script:fleetRows.Count -gt 0) { [string]$script:fleetRows[0].Computer } else { $env:COMPUTERNAME }
+    Start-WuuBackgroundTask -Label "WSUS Audit ($targetHost)" `
+        -Variables @{ AuditTarget = $targetHost } `
+        -ScriptText 'Invoke-WuuGuiWsusAudit -ComputerName $AuditTarget -RepoRoot $RepoRoot -TimeoutSeconds 60' `
         -OnComplete {
             param($res)
-            foreach ($r in @($res)) { Write-TechnicalLog "$($r.Computer): $($r.Status)" 'INFO' }
+            $reportText = (@($res) -join [Environment]::NewLine)
+            $ctrl['DiagOutputBox'].Text = $reportText
+            Write-TechnicalLog "WSUS audit finished for $targetHost (view full output in Diagnostics tab)." 'INFO'
             Set-LogDrawerVisible -Show $true
         }
 })
+
+$runPatchAction = {
+    param([string]$PatchAction)
+    if ($script:fleetRows.Count -eq 0) {
+        Write-TechnicalLog "Fleet is empty. Add at least one computer before running $PatchAction." 'WARN'
+        Set-LogDrawerVisible -Show $true
+        return
+    }
+    $snapshot = @($script:fleetRows | ForEach-Object { [pscustomobject]@{ Computer = $_.Computer; Phase = $_.Phase } })
+    $cred = if ($global:UseCustomCredentials) { $global:CustomCredentials } else { $null }
+    Start-WuuBackgroundTask -Label "$PatchAction Updates ($($snapshot.Count) host(s))" `
+        -Variables @{ TargetFleet = $snapshot; TargetCred = $cred; PatchOp = $PatchAction } `
+        -ScriptText 'Invoke-WuuGuiRemotePatchAction -Computers $TargetFleet -Action $PatchOp -Credential $TargetCred -RepoRoot $RepoRoot -TimeoutMinutes 60' `
+        -OnComplete {
+            param($res)
+            $script:fleetRows.Clear()
+            foreach ($item in @($res)) { $script:fleetRows.Add($item) }
+            $script:stepDone[3] = $true
+            Update-FleetCounters
+        }
+}
+$ctrl['StepDownloadUpdatesBtn'].Add_Click({ & $runPatchAction 'Download' })
+$ctrl['FleetDownloadBtn'].Add_Click({ & $runPatchAction 'Download' })
+$ctrl['StepInstallUpdatesBtn'].Add_Click({ & $runPatchAction 'Install' })
+$ctrl['FleetInstallBtn'].Add_Click({ & $runPatchAction 'Install' })
 
 $ctrl['FleetRemoveSelectedBtn'].Add_Click({
     foreach ($sel in @($ctrl['FleetGrid'].SelectedItems)) { [void]$script:fleetRows.Remove($sel) }
