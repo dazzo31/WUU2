@@ -394,18 +394,13 @@ $ctrl['FleetRemoveSelectedBtn'].Add_Click({
     Update-FleetCounters
 })
 
-# Danger Zone Gate
+# Recovery Gate & Clear List
 $ctrl['DangerConfirmCheck'].Add_Click({
-    $confirmed = [bool]$ctrl['DangerConfirmCheck'].IsChecked
-    $ctrl['ClearFleetBtn'].IsEnabled = $confirmed
-    $ctrl['KillStuckBtn'].IsEnabled = $confirmed
+    $ctrl['KillStuckBtn'].IsEnabled = [bool]$ctrl['DangerConfirmCheck'].IsChecked
 })
 $ctrl['ClearFleetBtn'].Add_Click({
     $script:fleetRows.Clear()
-    $ctrl['DangerConfirmCheck'].IsChecked = $false
-    $ctrl['ClearFleetBtn'].IsEnabled = $false
-    $ctrl['KillStuckBtn'].IsEnabled = $false
-    Write-TechnicalLog 'Cleared all hosts from fleet.' 'WARN'
+    Write-TechnicalLog 'Cleared in-memory host list.' 'INFO'
     Update-FleetCounters
 })
 $ctrl['KillStuckBtn'].Add_Click({

@@ -511,7 +511,8 @@
                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                                 <Button x:Name="FleetCheckBtn" Content="Probe Fleet (DCOM/WMI)" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                                 <Button x:Name="FleetImportBtn" Content="Import File..." Margin="0,0,8,0"/>
-                                <Button x:Name="FleetRemoveSelectedBtn" Content="Remove Selected" Style="{StaticResource WarnButton}"/>
+                                <Button x:Name="FleetRemoveSelectedBtn" Content="Remove Selected" Margin="0,0,8,0"/>
+                                <Button x:Name="ClearFleetBtn" Content="Clear List" ToolTip="Empties the in-memory host list in this window only. Saved configs and remote machines are untouched."/>
                             </StackPanel>
                             <TextBlock x:Name="FleetCountText" DockPanel.Dock="Right" Text="0 hosts" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -527,14 +528,13 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- Progressive Disclosure: Danger Zone -->
-                        <Expander Grid.Row="2" Header="Danger Zone &#x2014; Reset &amp; Process Recovery" IsExpanded="False" BorderBrush="#EF4444">
+                        <!-- Progressive Disclosure: Recovery Actions -->
+                        <Expander Grid.Row="2" Header="Troubleshooting &amp; Process Recovery" IsExpanded="False">
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="Remove All Hosts from Grid clears the in-memory list in this window only (does not touch remote computers, saved configs, or audit logs). Stop Stuck WUU Processes forcefully terminates lingering WUU PowerShell processes on this machine." Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="DangerConfirmCheck" Content="I understand and confirm I want to run a reset or force-stop action" Margin="0,0,0,10"/>
+                                <TextBlock Text="If a previous WUU session left behind a hung PowerShell process on this workstation, you can stop it here. This only affects local WUU processes and never touches remote computers." Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="DangerConfirmCheck" Content="Confirm I want to stop lingering local WUU processes" Margin="0,0,0,10"/>
                                 <WrapPanel>
-                                    <Button x:Name="ClearFleetBtn" Content="Remove All Hosts from Grid" Style="{StaticResource DangerButton}" IsEnabled="False" Margin="0,0,8,0" ToolTip="Clears the in-memory host table in this window only. Saved configs and remote machines are untouched."/>
-                                    <Button x:Name="KillStuckBtn" Content="Stop Stuck WUU Processes" Style="{StaticResource DangerButton}" IsEnabled="False" ToolTip="Runs Kill-WUU-Processes.ps1 to forcefully terminate hung WUU PowerShell processes on this workstation."/>
+                                    <Button x:Name="KillStuckBtn" Content="Stop Stuck WUU Processes" Style="{StaticResource WarnButton}" IsEnabled="False" ToolTip="Runs Kill-WUU-Processes.ps1 to stop hung local WUU PowerShell processes."/>
                                 </WrapPanel>
                             </StackPanel>
                         </Expander>

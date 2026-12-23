@@ -50,10 +50,10 @@ foreach ($n in $names) {
 }
 Assert-Equal $missing.Count 0 "all named controls resolve via FindName (missing: $($missing -join ', '))"
 
-# 3. Initial UX invariants: LogDrawer collapsed, Danger Zone disabled
+# 3. Initial UX invariants: LogDrawer collapsed, process-recovery action gated
 Assert-Equal ([string]$win.FindName('LogDrawer').Visibility) 'Collapsed' 'Technical Log Drawer starts Collapsed'
 Assert-Equal ([double]$win.FindName('LogDrawerRow').Height.Value) 0 'Technical Log Drawer row starts at Height=0'
-Assert-True (-not $win.FindName('ClearFleetBtn').IsEnabled) 'ClearFleetBtn starts disabled until confirmation checkbox is checked'
+Assert-True ($win.FindName('ClearFleetBtn').IsEnabled) 'ClearFleetBtn is available directly in the Fleet toolbar'
 Assert-True (-not $win.FindName('KillStuckBtn').IsEnabled) 'KillStuckBtn starts disabled until confirmation checkbox is checked'
 Assert-True (-not $win.FindName('CancelActivityBtn').IsEnabled) 'CancelActivityBtn starts disabled when idle'
 
