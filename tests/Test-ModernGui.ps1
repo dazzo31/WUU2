@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
 Headless verification for the modern WUU2 WPF GUI (gui\MainWindow.xaml, Scripts\GuiBackend.ps1, Scripts\Start-WuuGui.ps1, Start-WuuGui.cmd).
@@ -28,7 +28,7 @@ function Assert-Equal($Actual, $Expected, $Name) {
 # 1. Pure XAML check + XamlReader load
 $xamlPath = Join-Path $root 'gui\MainWindow.xaml'
 Assert-True (Test-Path -LiteralPath $xamlPath) 'gui\MainWindow.xaml exists'
-$xamlRaw = Get-Content -LiteralPath $xamlPath -Raw
+$xamlRaw = Get-Content -LiteralPath $xamlPath -Raw -Encoding UTF8
 Assert-True ($xamlRaw -notmatch 'x:Class') 'gui\MainWindow.xaml has no x:Class'
 Assert-True ($xamlRaw -notmatch 'x:Code') 'gui\MainWindow.xaml has no x:Code'
 
@@ -37,6 +37,8 @@ $xamlXml = [xml]$xamlRaw
 $reader = New-Object System.Xml.XmlNodeReader $xamlXml
 $win = [Windows.Markup.XamlReader]::Load($reader)
 Assert-True ($null -ne $win) 'gui\MainWindow.xaml loads cleanly via XamlReader'
+Assert-True ($win.Title -notmatch 'â€') "Window title has no UTF-8 mojibake ($($win.Title))"
+Assert-True ($win.FindName('ActivityStatusText').Text -notmatch 'â€') 'Activity status text has no UTF-8 mojibake'
 
 # 2. All named controls referenced in Start-WuuGui.ps1 resolve via FindName
 $ctrlScript = Get-Content -LiteralPath (Join-Path $root 'Scripts\Start-WuuGui.ps1') -Raw

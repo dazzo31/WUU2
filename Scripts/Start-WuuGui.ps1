@@ -34,8 +34,8 @@ if (-not (Test-Path -LiteralPath $backendPath)) { throw "GUI backend not found: 
 . $backendPath
 $backendInfo = Initialize-WuuGuiBackend -RepoRoot $repoRoot
 
-# Load pure XAML via XamlReader
-$xamlXml = [xml](Get-Content -LiteralPath $xamlPath -Raw)
+# Load pure XAML via XamlReader (explicit -Encoding UTF8 prevents PS 5.1 ANSI mojibake)
+$xamlXml = [xml](Get-Content -LiteralPath $xamlPath -Raw -Encoding UTF8)
 $xmlReader = New-Object System.Xml.XmlNodeReader $xamlXml
 $window = [Windows.Markup.XamlReader]::Load($xmlReader)
 
