@@ -528,13 +528,13 @@
                         </DataGrid>
 
                         <!-- Progressive Disclosure: Danger Zone -->
-                        <Expander Grid.Row="2" Header="Danger Zone &#x2014; Destructive Fleet Actions" IsExpanded="False" BorderBrush="#EF4444">
+                        <Expander Grid.Row="2" Header="Danger Zone &#x2014; Reset &amp; Process Recovery" IsExpanded="False" BorderBrush="#EF4444">
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="These actions immediately clear fleet state or terminate active WUU background processes." Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="DangerConfirmCheck" Content="I understand and confirm I want to run a destructive action" Margin="0,0,0,10"/>
+                                <TextBlock Text="Remove All Hosts from Grid clears the in-memory list in this window only (does not touch remote computers, saved configs, or audit logs). Stop Stuck WUU Processes forcefully terminates lingering WUU PowerShell processes on this machine." Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="DangerConfirmCheck" Content="I understand and confirm I want to run a reset or force-stop action" Margin="0,0,0,10"/>
                                 <WrapPanel>
-                                    <Button x:Name="ClearFleetBtn" Content="Clear Entire Fleet" Style="{StaticResource DangerButton}" IsEnabled="False" Margin="0,0,8,0"/>
-                                    <Button x:Name="KillStuckBtn" Content="Stop Stuck WUU Processes" Style="{StaticResource DangerButton}" IsEnabled="False"/>
+                                    <Button x:Name="ClearFleetBtn" Content="Remove All Hosts from Grid" Style="{StaticResource DangerButton}" IsEnabled="False" Margin="0,0,8,0" ToolTip="Clears the in-memory host table in this window only. Saved configs and remote machines are untouched."/>
+                                    <Button x:Name="KillStuckBtn" Content="Stop Stuck WUU Processes" Style="{StaticResource DangerButton}" IsEnabled="False" ToolTip="Runs Kill-WUU-Processes.ps1 to forcefully terminate hung WUU PowerShell processes on this workstation."/>
                                 </WrapPanel>
                             </StackPanel>
                         </Expander>
